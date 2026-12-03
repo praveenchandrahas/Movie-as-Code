@@ -36,6 +36,21 @@ film I (an intro with test patterns, object sound and a voice-over) in `intro/`,
 single continuous shot following one water drop from a home theatre through a storm, a river gorge and the sea to the
 edge of space and back, in `film2/`. They use Blender 5.3 and their own copies of these tools.
 
+**Film II, *Wavefront: One Drop*, the final render** (109 s; a 360p stereo preview, with sound):
+
+https://github.com/user-attachments/assets/d1d6c24c-a701-42d1-8084-9c9be8feeab5
+
+| The room (10 s) | Rising into the storm (26 s) | The fall (41 s) | The gorge (52 s) |
+|---|---|---|---|
+| ![the drop in a wireframe room](docs/img/film2-room.jpg) | ![the drop rising through rain](docs/img/film2-storm.jpg) | ![falling towards a river through farmland](docs/img/film2-fall.jpg) | ![flying down a sandstone gorge above the river](docs/img/film2-gorge.jpg) |
+| **The sea (62 s)** | **Edge of space (79 s)** | **Home (91 s)** | **Title (104 s)** |
+| ![the sea at sunset under broken cloud](docs/img/film2-sea.jpg) | ![the curve of the Earth at the edge of space](docs/img/film2-space.jpg) | ![the drop landing, with rings spreading](docs/img/film2-landing.jpg) | ![the WAVEFRONT title](docs/img/film2-title.jpg) |
+
+*Frames from the final 1920 x 1080 render (Cycles at 192 samples, Eevee for the room and the landing), shown in SDR
+and scaled down. The film was rendered in about 7.5 hours on one rented RTX 4090 for about US$2.94. The full-quality
+HDR10 and SDR files, with the 8-channel 5.1.2 mix, are in the
+[film II release](https://github.com/praveenchandrahas/SDHT-Cinematic-Demos/releases/tag/film2-v1).*
+
 ## Why build a film instead of generating one
 
 - **Every value is chosen, not guessed.** Timing to the frame, light in nits, exact colours, sound locked to picture.
@@ -46,8 +61,8 @@ edge of space and back, in `film2/`. They use Blender 5.3 and their own copies o
   *Birdman*, *1917*). It works because every scene renders from the same camera path; generated clips each invent
   their own camera, and joining them seamlessly is exactly what they are bad at.
 - **The film is source code.** Anyone can rebuild it, re-time it, change a line and render again. Its licence is clear.
-- **It is cheap.** Drafts render on free CI runners or a laptop. Film II's final render was planned on a rented GPU
-  with a total cap of US$7.
+- **It is cheap.** Drafts render on free CI runners or a laptop. Film II's final 1080p render took about 7.5 hours on
+  one rented RTX 4090 and cost about US$2.94 (US$3.25 with the GPU tests), under a cap of US$6.50.
 
 Where it loses: **photoreal imagery.** Procedural Earth, farmland and clouds took many rounds in film II and still
 read as CG in places. If you want 20 beautiful photoreal seconds and do not care about exact values or continuity,
@@ -138,7 +153,7 @@ The pieces:
 ## The final render on a rented GPU
 
 Drafts belong on CI; finals on a GPU. [`cloud/bootstrap.sh`](cloud/bootstrap.sh) sets up a rented NVIDIA machine
-(Vast.ai was the provider planned for film II) and runs either a 15-minute cost test or the final render. Both print
+(Vast.ai, as used for film II) and runs either a 15-minute cost test or the final render. Both print
 the time and the money spent every 5 seconds and stop themselves before your cap:
 
 ```bash
@@ -151,8 +166,9 @@ The test renders the hardest frames of every scene (a film names them in `GPU_TE
 samples, and projects the cost of the whole film. Then `render` with the samples it recommends. Destroy the instance
 afterwards: a stopped one still bills for its disk.
 
-**Not yet run on a real GPU.** This route is written from film II's GPU test script, and that test has not been run
-yet either. Treat the first run as the test of the scripts too.
+**Not yet run on a real GPU.** This route is written from film II's GPU test and render scripts, which have since
+rendered film II on an RTX 4090; the kit's own copy has not been run on a GPU yet. Treat its first run as the test
+of the scripts too.
 
 ## What the assembly checks
 
