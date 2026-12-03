@@ -38,7 +38,7 @@ edge of space and back, in `film2/`. They use Blender 5.3 and their own copies o
 
 **Film II, *Wavefront: One Drop*, the final render** (109 s; a 360p stereo preview, with sound):
 
-https://github.com/user-attachments/assets/d1d6c24c-a701-42d1-8084-9c9be8feeab5
+https://github.com/user-attachments/assets/84b20d0e-5b57-4735-9e46-3fed4b1694af
 
 | The room (10 s) | Rising into the storm (26 s) | The fall (41 s) | The gorge (52 s) |
 |---|---|---|---|
