@@ -1,0 +1,6 @@
+# everything but Blender: assembly, checks, sound, tests
+numpy
+scipy
+opencv-python-headless
+OpenEXR
+Pillow

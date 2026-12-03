@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+frames/
+cut/
+out/
+models/
+films/*/vo/
+node_modules/
+*.exr
+*.mkv
+mix*.wav

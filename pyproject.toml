@@ -1,0 +1,26 @@
+[project]
+name = "movie-as-code"
+version = "0.1.0"
+description = "Make short cinematic films by directing an AI that writes Blender code."
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = ["numpy", "scipy", "opencv-python-headless", "OpenEXR", "Pillow"]
+
+[project.optional-dependencies]
+blender = ["bpy==5.2.5"]          # Blender as a Python module; its wheels need Python 3.13
+voice = ["kokoro-onnx", "soundfile"]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools]
+packages = ["movie_as_code", "movie_as_code.blender", "movie_as_code.sound"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
+ignore = ["E731", "B023", "E402", "B905"]

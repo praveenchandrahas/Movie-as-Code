@@ -1,0 +1,28 @@
+name: ci
+# Lint and tests on every push: the timeline, the checks, HDR10 encoding, the sound helpers, and an end-to-end
+# assembly of a tiny synthetic film (no Blender needed). The example film's draft render is film.yml.
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -q ruff
+      - run: ruff check .
+      - name: shellcheck
+        run: shellcheck cloud/*.sh scripts/*.sh
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+      - run: pip install -q -r requirements.txt pytest
+      - run: python -m pytest -q

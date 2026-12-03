@@ -1,0 +1,9 @@
+Movie as Code
+Copyright 2026 the author (github.com/praveenchandrahas)
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Blender (installed separately as the bpy package) is GPL-licensed and is not distributed here.
+The optional voice-over model, Kokoro-82M, is Apache-2.0 and is downloaded separately (scripts/get-voice-model.sh).
+The header drawing uses the Caveat font (SIL Open Font License); the font file is not distributed here.
+Parts of the code were adapted from the author's Software-Defined-Home-Theatre repository (Apache-2.0).

@@ -1,0 +1,122 @@
+name: film
+# A draft of a film on GitHub's free runners: its scenes are split into chunks of frames, rendered in parallel at a
+# small size and few samples, then assembled with the soundtrack into HDR10 and SDR files plus contact sheets.
+# Runs when a film or the Blender helpers change, or by hand (Actions -> film -> Run workflow) for any film folder.
+# Drafts only: final renders belong on a GPU (cloud/bootstrap.sh), not on CI.
+on:
+  push:
+    paths: ["films/**", "movie_as_code/blender/**", "movie_as_code/render.py", ".github/workflows/film.yml"]
+  workflow_dispatch:
+    inputs:
+      film: {description: "film folder", default: "films/example"}
+      res: {description: "draft size", default: "384x216"}
+      samples: {description: "Cycles samples", default: "8"}
+      chunk: {description: "frames per job", default: "24"}
+permissions:
+  contents: read
+concurrency:
+  group: film-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  FILM: ${{ inputs.film || 'films/example' }}
+  RES: ${{ inputs.res || '384x216' }}
+  SAMPLES: ${{ inputs.samples || '8' }}
+  CHUNK: ${{ inputs.chunk || '24' }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - id: p
+        run: |
+          python -m movie_as_code.film_describe "$FILM"
+          echo "matrix=$(python -m movie_as_code.plan "$FILM" --res "$RES" --samples "$SAMPLES" --chunk "$CHUNK")" >> "$GITHUB_OUTPUT"
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - name: System libraries for Blender
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri \
+            libxi6 libxkbcommon0 libxxf86vm1 libxfixes3 libxrender1 libsm6
+      - run: pip install -q -r requirements-blender.txt OpenEXR numpy
+      - name: Render ${{ matrix.scene }} ${{ matrix.frames }}
+        env:
+          SCENE: ${{ matrix.scene }}
+          FRAMES: ${{ matrix.frames }}
+          JRES: ${{ matrix.res }}
+          JSAMPLES: ${{ matrix.samples }}
+        run: |
+          mkdir -p out
+          python -m movie_as_code.render "$FILM" "$SCENE" --frames "$FRAMES" --res "$JRES" --samples "$JSAMPLES" \
+            --codec DWAA --draft --out out | grep --line-buffered '"seconds"' | tee "out/timing-$SCENE-${FRAMES%%:*}.jsonl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.id }}
+          path: out/
+          retention-days: 5
+  sound:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -q -r requirements.txt
+      - name: Mix
+        run: |
+          if [ -f "$FILM/sound.py" ]; then
+            python -m movie_as_code.sound "$FILM" --out mix.wav | tee mix-report.txt
+          else
+            echo "no sound.py: a silent draft" | tee mix-report.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mix
+          path: mix*
+          retention-days: 5
+  assemble:
+    needs: [render, sound]
+    if: always() && needs.sound.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+      - run: pip install -q -r requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          path: frames
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: mix
+          path: .
+      - name: Assemble (HDR10 and SDR) and the checks
+        run: |
+          mkdir -p cut
+          name="$(basename "$FILM")-draft"
+          audio=(--no-audio); [ -f mix.wav ] && audio=(--audio mix.wav)
+          python -m movie_as_code.assemble "$FILM" --frames frames --out "cut/$name" "${audio[@]}" --sdr \
+            --width "${RES%%x*}" --allow-missing
+          python -m movie_as_code.sheet "cut/$name-sdr.mkv" --out cut --every 1 --cols 8 --rows 3
+          cat frames/timing-*.jsonl > cut/render-timing.jsonl 2>/dev/null || true
+          cp mix-report.txt cut/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-draft
+          path: cut/
+          retention-days: 7
