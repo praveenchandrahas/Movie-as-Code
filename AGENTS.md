@@ -44,4 +44,7 @@ Approval is the director's words ("approved", "go ahead", "looks good"). Silence
   timeline gives the scene; if you switch a scene's engine, re-render all of it.
 - **Camera clip distance:** set `clip_end` on purpose (`C.camera(..., clip_end=...)`) to the farthest thing the shot
   must show; defaults silently cut off big scenes.
+- **No Ambient Occlusion or Bevel nodes** in Cycles materials unless they are essential: on NVIDIA (OptiX) they switch
+  every shader to a slower kernel. Film II's gorge rendered 8x slower than its other scenes until its AO node went;
+  the path tracer already shades the hollows. The cost test flags a scene that is far slower than the rest.
 - Keep the EXR frames of a final render: re-grading, re-encoding and remixing then cost nothing.

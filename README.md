@@ -153,8 +153,7 @@ The pieces:
 ## The final render on a rented GPU
 
 Drafts belong on CI; finals on a GPU. [`cloud/bootstrap.sh`](cloud/bootstrap.sh) sets up a rented NVIDIA machine
-(Vast.ai, as used for film II) and runs either a 15-minute cost test or the final render. Both print
-the time and the money spent every 5 seconds and stop themselves before your cap:
+(Vast.ai, as used for film II) and runs either a 15-minute cost test or the final render:
 
 ```bash
 # in the rented machine's terminal; PRICE is the $/hour the provider shows
@@ -162,13 +161,21 @@ curl -fsSL https://raw.githubusercontent.com/praveenchandrahas/Movie-as-Code/mai
   | bash -s -- test --price PRICE --film films/example --cap 7
 ```
 
-The test renders the hardest frames of every scene (a film names them in `GPU_TEST`), measures how time grows with
-samples, and projects the cost of the whole film. Then `render` with the samples it recommends. Destroy the instance
-afterwards: a stopped one still bills for its disk.
+- **Before spending anything** it checks that a program can really use the GPU (a CUDA context and a 1 GB allocation),
+  that there is disk for the frames, and that Blender downloads at 3 MB/s or more: a bad host fails in seconds.
+- **The test** renders the hardest frames of every scene (a film names them in `GPU_TEST`), measures how time grows
+  with samples, flags a scene that is far slower than the rest, and projects the cost of the whole film.
+- **The render** (`render` instead of `test`, with the samples the test recommends) runs in the background, so it
+  survives your connection dropping. One Blender process per scene; it resumes where it left off, writes a
+  `DONE` file and checksums for each finished scene so you can download it while the next renders, and stops itself
+  before your cap. With `--drive REMOTE:PATH` it backs the frames up with rclone as it goes, checks the backup
+  against the local files at the end, and then stops its own Vast.ai instance so nobody needs to stay connected.
 
-**Not yet run on a real GPU.** This route is written from film II's GPU test and render scripts, which have since
-rendered film II on an RTX 4090; the kit's own copy has not been run on a GPU yet. Treat its first run as the test
-of the scripts too.
+Destroy the instance afterwards: a stopped one still bills for its disk.
+
+**Proven on film II, not yet with this copy.** This is the method that rendered film II on one RTX 4090 (about 7.5
+hours, about US$2.94); this general copy has only been run on a CPU with a tiny test film (render, resume after a
+deleted frame, checksums, the cost test), not on a GPU yet.
 
 ## What the assembly checks
 
@@ -189,7 +196,7 @@ of the scripts too.
 | The example film's scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
 | The example film as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
 | HDR10 output on a real HDR screen | Not yet | Not checked |
-| The rented-GPU scripts | Not yet run on a GPU | Not checked |
+| The rented-GPU scripts | Film II's originals rendered film II on an RTX 4090; this copy run on a CPU with a tiny two-scene film (render, resume, checksums, cost test) | Not yet run on a GPU |
 
 ## Related work
 
