@@ -3,22 +3,24 @@
 ![Movie as Code: you direct, an AI writes the Blender code, one timeline makes one continuous shot, and the film comes out in HDR10](docs/img/header.png)
 
 Make short cinematic films by directing an AI that writes Blender code: one timeline, hidden-join long takes, HDR10,
-and a cost-capped GPU render. Every frame is built, not generated.
+and a cost-capped GPU render. Frames are rendered from code; a film can also bring in generated video shots, and they
+then answer to the same timeline and the same checks.
 
 You are the director. You say what the film is, look at stills and drafts, and approve each step. An AI coding
 assistant (Claude Code, or any agent that can run Python) writes the scenes as Python for Blender, renders them,
 assembles the film and runs the checks. This repository holds what every such film needs, a playbook for working
-that way, and an example film.
+that way, and two example films.
 
 **Status: v0.1, new (December 2026).** The core was taken out of two films made this way for a home theatre
-([Wavefront film I and film II, "One Drop"](#showreel)); the kit itself has been used for its own example film only.
-See [What has been checked](#what-has-been-checked).
+([Wavefront film I and film II, "One Drop"](#showreel)). In this repository it has made one finished draft,
+*Through*, and one film in progress, *Horizon Rush*. See [What has been checked](#what-has-been-checked).
 
 ## What it makes
 
-The example film, *Through* (24 s, [`films/example`](films/example)): a glide over cloud at sunrise, a dive into a
-cloud, out of its base over the sea, and the title. Two rendered scenes, joined inside the cloud, so it plays as one
-continuous shot.
+### *Through*: every frame rendered
+
+*Through* (24 s, [`films/example`](films/example)): a glide over cloud at sunrise, a dive into a cloud, out of its
+base over the sea, and the title. Two rendered scenes, joined inside the cloud, so it plays as one continuous shot.
 
 | Above the cloud (3 s) | Inside the cloud: the hidden join (12.25 s) |
 |---|---|
@@ -27,6 +29,19 @@ continuous shot.
 | ![below the cloud over the sea](docs/img/example-below.jpg) | ![the title over the sea](docs/img/example-title.jpg) |
 
 *Single frames rendered at 640 x 360 with 24 samples on a laptop CPU, shown in SDR. The final film is HDR10.*
+
+### *Wavefront: Horizon Rush*: generated shots and a rendered finale (in progress)
+
+*Horizon Rush* (60 s, [`films/horizon`](films/horizon)) is a showreel for the author's home theatre. Six landscapes
+(surf, a waterfall canyon, a sandstone mesa, desert dunes, a glacier, a sea of cloud) are generated video shots, about
+7.75 s each, joined through bright full-frame veils of spray, vapour, dust, glare and cloud. They lead into a
+16.5 s finale rendered in Blender, with the WAVEFRONT title. The sound is a 5.1.2 mix built from the same timeline.
+Its [brief](films/horizon/BRIEF.md) has the details.
+
+![Horizon Rush: contact sheet of the 960 x 540 preview, one frame every 1.5 s](docs/img/horizon-gate5-sheet.jpg)
+
+*The preview at 960 x 540, one frame every 1.5 s. Up to 43.5 s: the six generated shots. From 43.5 s: the finale, still
+a low-resolution placeholder; its final render on a GPU has not been run.*
 
 ### Showreel
 
@@ -51,22 +66,33 @@ and scaled down. The film was rendered in about 7.5 hours on one rented RTX 4090
 HDR10 and SDR files, with the 8-channel 5.1.2 mix, are in the
 [film II release](https://github.com/praveenchandrahas/SDHT-Cinematic-Demos/releases/tag/film2-v1).*
 
-## Why build a film instead of generating one
+## Building, generating, or both
 
-- **Every value is chosen, not guessed.** Timing to the frame, light in nits, exact colours, sound locked to picture.
+Building a film from code gives you:
+
+- **Every value chosen, not guessed.** Timing to the frame, light in nits, exact colours, sound locked to picture.
   A generative video model gives you something that looks right; this gives you something that is right, which
   matters for test patterns, demo reels and anything that must sync.
 - **Long continuous shots.** One camera path runs through every scene; where the world changes, the camera is inside
   something that fills the frame and the two scenes are crossfaded there. This is the old hidden-cut trick (*Rope*,
-  *Birdman*, *1917*). It works because every scene renders from the same camera path; generated clips each invent
-  their own camera, and joining them seamlessly is exactly what they are bad at.
-- **The film is source code.** Anyone can rebuild it, re-time it, change a line and render again. Its licence is clear.
-- **It is cheap.** Drafts render on free CI runners or a laptop. Film II's final 1080p render took about 7.5 hours on
+  *Birdman*, *1917*). It works because every scene renders from the same camera path.
+- **A film that is source code.** Anyone can rebuild it, re-time it, change a line and render again. Its licence is
+  clear.
+- **Low cost.** Drafts render on free CI runners or a laptop. Film II's final 1080p render took about 7.5 hours on
   one rented RTX 4090 and cost about US$2.94 (US$3.25 with the GPU tests), under a cap of US$6.50.
 
-Where it loses: **photoreal imagery.** Procedural Earth, farmland and clouds took many rounds in film II and still
-read as CG in places. If you want 20 beautiful photoreal seconds and do not care about exact values or continuity,
-a generative model will get there with less effort.
+Where building loses is **photoreal landscapes**. Procedural Earth, farmland and clouds took many rounds in film II and
+still read as CG in places. A generative model gets photoreal seconds with far less effort.
+
+**The hybrid route**, which *Horizon Rush* takes, uses generated shots for the landscapes and keeps the rest:
+
+| Kept | Given up |
+|---|---|
+| One timeline in `film.py` for picture and sound | Exact values inside a generated shot: its light, colour and motion are what the model made |
+| Sound built from the timeline's events, and from motion measured in the shots | A continuous camera: each generated shot invents its own. The joins are crossfades through a bright full-frame veil, so the join check measures how well the veil matches, not whether the camera carries through |
+| Rendered scenes where exact control matters (the finale and the title) | Rebuilding from the repository alone: the generated video files are not committed, only their checksums and prompts |
+| The flash and join checks, HDR10 and SDR assembly, chapters, the cost-capped GPU render | A single clear licence: generated footage comes under the generating service's terms, not this repository's |
+| A record of every take: model, prompt, checksum, and its scores | |
 
 ## How it works
 
@@ -77,7 +103,8 @@ films/NAME/sound.py     mix(tl, layout)        the soundtrack from the same even
         |
         v
 python -m movie_as_code.render   ->  EXR frames, scene-linear light (1.0 = 100 nits)
-python -m movie_as_code.sound    ->  24-bit WAV, stereo, 5.1, or 5.1.2 (8-ch pre-panned/pre-phased)
+   (hybrid films: generated shots are converted to EXR frames under the same scene names)
+python -m movie_as_code.sound    ->  24-bit WAV: stereo, 5.1 or 5.1.2
 python -m movie_as_code.assemble ->  HDR10 MKV (SDR with --sdr), chapters, and a report:
                                      missing frames, flashes, how visible each hidden join is, peak light
 ```
@@ -88,18 +115,18 @@ Each stage ends in a **gate**: the director approves in their own words before t
 [`AGENTS.md`](AGENTS.md) gives the assistant the same rules.
 
 1. **Brief.** Length, aspect, where it will be shown (an HDR screen or SDR), the sound you want (synthesised,
-   recorded, music, a voice), a spending cap, and what the film is for.
+   recorded, music, a voice), a spending cap, what the film is for, and whether any shots will be generated.
 2. **Story and timeline.** A one-line idea, then a timed list of scenes written straight into `film.py`. Cuts, or one
    continuous shot? For one shot, plan every join: what fills the frame in both scenes, and an overlap of about half a
    second. A story that moves *through* things (cloud, spray, haze, darkness) hides joins best.
-3. **Animatic.** Low-resolution drafts of every scene with placeholder looks. Look at contact sheets and a draft
-   video, not code.
+3. **Animatic.** Low-resolution drafts of every scene with placeholder looks, generated scenes included. Look at
+   contact sheets and a draft video, not code.
 4. **Look development,** scene by scene. Expect several rounds for anything photoreal. Outside material (stock
-   footage, recordings, fonts) only with a licence that allows it, listed in a manifest.
+   footage, recordings, fonts, generated shots) is recorded in a manifest with its source and licence or terms.
 5. **Sound,** from the same timeline events, so it stays in sync after every re-time.
 6. **Cost test, then the final render.** A short test on a rented GPU measures real cost and projects the whole film;
    the final render stops itself at your cap. Keep the EXR frames: re-grading and re-encoding then cost nothing.
-7. **Assemble and check,** then watch it on the real screen.
+7. **Assemble and check,** then watch it on the real screen and listen to it in the real room.
 
 ## Quick start
 
@@ -129,6 +156,9 @@ python -m movie_as_code.assemble films/example --frames frames --audio mix.wav -
 python -m movie_as_code.sheet cut/through-sdr.mkv --out cut                # contact sheets with time stamps
 ```
 
+Rendered frames, cuts and mixes go in `frames/`, `cut/` and `out/`, which git ignores. Keep them out of the
+repository; put finished films in a release instead.
+
 ## Making your own film
 
 Copy `films/example` to `films/yourfilm` and tell your assistant what you want; `AGENTS.md` tells it how to work.
@@ -142,36 +172,49 @@ The pieces:
   tunes Cycles for the scene. [`movie_as_code/blender/parts.py`](movie_as_code/blender/parts.py) has a physical sky
   and sun, broken cumulus with a cloud guaranteed where a join happens, open water, rain, a camera path, cards that
   fill the frame, and titles.
-- **Sound**: `sound.py` with `mix(tl, layout)` built from [`dsp.py`](movie_as_code/sound/dsp.py) (stereo, 5.1, or
-  pre-panned/pre-phased 5.1.2 with 3D VBAP, Haas ITD, all-pass phase cues, Doppler, decorrelated beds, sculpted LFE,
-  pads, bells, low hits, reverb, BS.1770 loudness and true peak), or any music file given to `assemble --audio`.
+- **Sound**: `sound.py` with `mix(tl, layout)` built from [`dsp.py`](movie_as_code/sound/dsp.py), or any music file
+  given to `assemble --audio`. `dsp.py` has panning, pads, bells, low hits, a reverb, and BS.1770 loudness and true
+  peak; for 5.1.2, see below.
 - **Voice-over (optional)**: list `VOICE = [(time, "text")]` in `film.py`, run `scripts/get-voice-model.sh` once and
   `python -m movie_as_code.voice films/yourfilm`. It uses Kokoro-82M, a small open model that runs on the CPU; any
   voice you have the right to use works instead, as long as its WAV files land in `films/yourfilm/vo/`.
 - **Output**: HDR10 (PQ, BT.2020, mastered to 1000 nits by default, `--peak` to change) is the default; `--sdr` adds
   a BT.709 file.
 
-## Hybrid workflow & 5.1.2 spatial sound
+### 5.1.2 sound
 
-[`films/horizon`](films/horizon) (*Wavefront: Horizon Rush*, 60 s at 24 fps) extends the pipeline to pair Blender
-Cycles precision with photoreal 1080p generative biome shots and discrete 5.1.2 spatial audio:
+`--layout 5.1.2` writes 8 channels in the order `FL, FR, C, LFE, TFL, TFR, SL, SR`. The assembly stores them as a 7.1
+FLAC track, so the two height channels sit where a 7.1 player expects the back surrounds; the author's PipeWire and
+CamillaDSP chain routes them to the ceiling. Another rig may need to remap them.
 
-- **Hybrid anchor & EXR workflow ([`flow_kit.py`](films/horizon/tools/flow_kit.py))**:
-  - `anchors`: generates frame-locked mist-veil plates (`01-join-spray.png`..`05-join-cloud.png`) plus `06-join-horizon.png`
-    straight from Cycles `finale` so both scenes share exact join imagery.
-  - `review`: scores each 1080p take for anchor seam stops/SSIM, Harding-style flashes/s, and optical-flow motion curves
-    into [`films/horizon/takes.json`](films/horizon/takes.json) and `motion_curves.json`.
-  - `ingest --anchors`: lifts SDR takes into scene-linear EXRs with clamped temporal de-flicker (`temporal_deflicker`)
-    and smoothstep mist-veil boundary easing (`apply_join_eases`) so generative biomes (`surf`, `canyon`, `mesa`,
-    `dunes`, `glacier`, `clouds`) join seamlessly into the Cycles climax (`finale`, 396 frames).
-- **Pre-panned & pre-phased 5.1.2 (`--layout 5.1.2`)**: outputs 8 channels (`FL, FR, C, LFE, TFL, TFR, SL, SR` in 7.1
-  FLAC container order for PipeWire / CamillaDSP rigs) with measured room speaker vectors (`SPEAKERS`), `Bus.place3d`
-  (3D VBAP, cubic fractional-delay Haas ITD, complementary all-pass phase steering, Doppler), `Bus.decorrelated_bed`,
-  `Bus.lfe_sculpt` (30–105 Hz contour), and optical-flow envelope modulation.
+What the 5.1.2 bus adds: panning in three dimensions across the speakers (VBAP), sub-millisecond timing and
+phase-shift cues, Doppler on moving sources, ambient beds made different in each channel, and an LFE shaper that keeps
+energy away from bands that make the author's room rattle. Sources can follow motion measured in the picture.
 
-![Wavefront: Horizon Rush Gate 5 contact sheet](docs/img/horizon-gate5-sheet.jpg)
+The speaker directions in `SPEAKERS_512` are measured from the author's seat. For another room, pass your own to
+`Bus(tl, "5.1.2", speakers={...})`: unit vectors from the seat, x to the right, y ahead, z up.
 
-*Gate 5 `960 x 540` preview contact sheet (`1.5 s` steps): 6 ingested 1080p Flow biomes joined via softened mist veils into the animatic `finale` placeholder ahead of the Cycles GPU render.*
+### Hybrid films
+
+The tools for generated shots are in [`films/horizon/tools/flow_kit.py`](films/horizon/tools/flow_kit.py). They were
+written for *Horizon Rush* and Google Flow, and are not yet part of the general kit.
+
+```bash
+python films/horizon/tools/flow_kit.py anchors --out out/horizon-lookdev/anchors
+python films/horizon/tools/flow_kit.py review SCENE TAKE.mp4 --anchors out/horizon-lookdev/anchors --out out/horizon-review
+python films/horizon/tools/flow_kit.py ingest --takes-dir TAKES --out-frames frames --anchors out/horizon-lookdev/anchors
+```
+
+- **`anchors`** makes the first frame and the join frames each shot must start and end on: the veil images, and the
+  first frame of the rendered finale, so the last generated shot leads into it.
+- **`review`** scores a take: how close its first and last frames are to the anchors, flashes per second, and the
+  motion through the shot. It records the take, its checksum and its scores in
+  [`takes.json`](films/horizon/takes.json), which also holds each scene's prompt and the model used, and the motion in
+  `motion_curves.json` for the sound.
+- **`ingest`** turns the chosen takes into EXR frames named like rendered ones, evens out frame-to-frame flicker, and
+  eases each shot into its veil at the joins. It refuses a take whose checksum no longer matches the record. From there the film assembles like any other.
+
+The cost test and the render take `--scenes` to limit them to the rendered scenes.
 
 ## The final render on a rented GPU
 
@@ -207,18 +250,20 @@ deleted frame, checksums, the cost test), not on a GPU yet.
 | Missing frames | Stops the assembly (or draws black with `--allow-missing` for a draft) and lists them. |
 | Frames from another engine | Left out and counted. Old draft frames mixed into a new cut once gave film II a title half in one look and half in another. |
 | Flashes | Harding-style count of flashes per second, over the whole frame and each quarter; more than 3 fails. Light is capped at 10,000 nits first, since a rendered sun disc once faked a flash. |
-| Hidden joins | At the middle of each join: how far apart the two scenes are, in stops, and how filled each frame is. Above about 0.75 stops apart, the join will show. |
+| Hidden joins | At the middle of each join: how far apart the two scenes are, in stops, and how filled each frame is. Above about 0.75 stops apart, the join will show. For generated shots this measures the veil, not the camera (see [above](#building-generating-or-both)). |
 | Peak light | The 99.9th percentile per frame, against the HDR10 mastering peak. |
 
 ## What has been checked
 
 | What | How | Result |
 |---|---|---|
-| Timeline maths, PQ curve, flash and join checks, 5.1.2 3D VBAP/decorrelation/LFE, `flow_kit` & spatial signature | 31 automated tests (`python -m pytest`) | Pass, locally |
-| *Wavefront: Horizon Rush* (`films/horizon`) Gate 3–5 | Gate 3 animatic, Gate 4 Round 2 `finale` stills, 6 ingested 1080p Flow takes (`1,116` EXRs), and Gate 5 `960 x 540` HDR10 + SDR preview with 8-ch 24-bit FLAC; contact sheet inspected | 0 missing frames; joins `0.000–0.101` stops (`joins_ok: true`); `flash_check: pass` (`1.5/s` full, `2.0/s` quarter); GPU `finale` render not yet run |
+| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools | 31 automated tests (`python -m pytest`) | Pass, locally and on CI |
 | Assembly end to end | A synthetic two-scene film assembled to HDR10 and SDR in the tests; HDR10 flags read back with ffprobe | Pass |
-| The example film's scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
-| The example film as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
+| *Through*'s scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
+| *Through* as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
+| *Horizon Rush* preview | Six chosen 1080p takes converted to 1,116 EXR frames, with the finale as a low-resolution placeholder; assembled at 960 x 540 to HDR10 and SDR with the 8-channel mix; contact sheet looked at | 0 missing frames; joins 0.000 to 0.101 stops apart (measured on the veils); flash check pass (at most 1.5 a second over the frame, 2.0 in one quarter) |
+| *Horizon Rush* finale | Test stills only | Final render not yet run |
+| *Horizon Rush*'s 5.1.2 cues heard in the room | Not yet | Not checked |
 | HDR10 output on a real HDR screen | Not yet | Not checked |
 | The rented-GPU scripts | Film II's originals rendered film II on an RTX 4090; this copy run on a CPU with a tiny two-scene film (render, resume, checksums, cost test) | Not yet run on a GPU |
 
@@ -239,8 +284,8 @@ Making films from code with an AI agent is a fast-moving, popular idea; these pr
 
 Where Movie as Code differs, as far as their READMEs say: it renders with Blender's path tracer (photographic light
 and volumes such as cloud, spray and haze), masters to HDR10 with light in nits, is built around one continuous shot
-with checked hidden joins, and plans the final render as a cost-capped GPU rental. It is smaller and newer than all of
-them.
+with checked hidden joins, holds generated shots to the same checks with a record of every take, and plans the final
+render as a cost-capped GPU rental. It is smaller and newer than all of them.
 
 ## Credits and licence
 
@@ -248,6 +293,10 @@ Apache-2.0 (see [LICENSE](LICENSE)). Built on [Blender](https://www.blender.org)
 [ffmpeg](https://ffmpeg.org), x265 and x264, NumPy, SciPy, OpenCV and OpenEXR. The optional voice uses
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)
 (Apache-2.0). The header drawing was made with [Rough.js](https://roughjs.com) and the Caveat font (SIL OFL).
+
+The generated landscapes in *Horizon Rush* were made with Google Flow (Veo 3.1). The licence above covers this
+repository's code and docs, not that footage: it comes under Google's terms for Flow, and its video files are not in
+the repository.
 
 The code and docs were written by an AI (Claude) directed by the author, who chose what to build and checks the
 results; the method comes from the two Wavefront films above.
