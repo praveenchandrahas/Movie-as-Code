@@ -73,7 +73,7 @@ TL = Timeline(
         detonate=47.0,                      # 40 Hz LFE chest slam + 360 prismatic horizon shockwave across all 104 in
         brand_in=47.6,                      # sculpted optical-glass & sunlit-gold WAVEFRONT rises over glowing horizon
         sub_in=49.8,                        # A SOFTWARE DEFINED HOME THEATRE illuminates below
-        voice_in=51.5,                      # Kokoro-82M climax voice on C ("Wavefront. Immerse your senses.")
+        voice_in=51.5,                      # original 360° Wavefront spatial signature surge & overhead dome bloom
         tag_in=53.0,                        # Immerse your senses glows in as a 360 harmonic halo circles overhead
         horizon_hold=56.5,                  # warm horizon chord settles before the final fade
     ),
@@ -108,8 +108,8 @@ SPEAKERS = {
 VBAP_ORDER = ["FL", "FR", "TFL", "TFR", "C", "SL", "SR"]
 FILE_ORDER = ["FL", "FR", "C", "LFE", "TFL", "TFR", "SL", "SR"]   # 7.1 FLAC container order; heights ride in BL/BR
 
-# Optional Kokoro-82M voice-over (python -m movie_as_code.voice films/horizon).
-VOICE = [(51.5, "Wavefront. Immerse your senses.")]
+# Climax uses an instrumental 360° spatial signature (no spoken voice-over).
+VOICE = []
 
 BRAND = "WAVEFRONT"
 SUBTITLE = "A SOFTWARE DEFINED HOME THEATRE"

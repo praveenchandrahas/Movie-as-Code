@@ -45,28 +45,74 @@ def _sweep_whoosh(d, f_lo, f_hi, fs, seed):
     return lo * dsp.env(len(t), 0.12 * d, 0.28 * d, fs)
 
 
-def _deepen_voice(vo_mono, fs):
-    """Lower voice pitch by 2.5 semitones and add warm chest resonance + syllable-tracked sub-bass."""
-    x = np.asarray(vo_mono, dtype=float)
-    rate = 2.0 ** (-2.5 / 12.0)
-    n_out = max(1, int(round(len(x) / rate)))
-    deep = np.interp(np.linspace(0.0, len(x) - 1, n_out), np.arange(len(x)), x)
-    deep = deep / max(float(np.max(np.abs(deep))), 1e-9)
+def _add_spatial_signature(b, ev, fs, add_rev):
+    """Add an original 5.1.2 Wavefront spatial signature across 51.5-56.0 s (LFE surge + 360 vortex + dome bloom)."""
+    t_sig = ev["voice_in"]
+    t_tag = ev["tag_in"]
 
-    chest = dsp.filt(deep, "bandpass", [55.0, 185.0], fs, 2)
-    clar = dsp.filt(deep, "bandpass", [2400.0, 6500.0], fs, 2)
-    vo_main = deep + 1.35 * (np.tanh(2.2 * chest) / 2.2) + 0.25 * clar
-    vo_main = vo_main / max(float(np.max(np.abs(vo_main))), 1e-9) * 0.64
+    # Tactile two-stage LFE surge tailored for Z906 + drone2 (38-55 Hz)
+    sig_sub1 = dsp.thump(98.0, 40.0, 3.8, sweep=14.0, decay=1.25, fs=fs)
+    b.lfe_sculpt(sig_sub1, t_sig, gain=1.0)
+    b.place3d(sig_sub1 * 0.34, t_sig, (0.0, 2.0, 0.25), spread=36.0, phase_cue=False)
+    add_rev(sig_sub1 * 0.28, t_sig, 0.45)
 
-    vo_warm = dsp.filt(deep, "lowpass", 280.0, fs, 2) * 0.28
+    sig_sub2 = dsp.thump(76.0, 44.0, 2.8, sweep=9.0, decay=1.4, fs=fs)
+    b.lfe_sculpt(sig_sub2, t_tag, gain=0.88)
+    b.place3d(sig_sub2 * 0.28, t_tag, (0.0, 1.8, 0.5), spread=32.0, phase_cue=False)
 
-    env_vo = np.maximum(dsp.filt(np.abs(deep), "lowpass", 12.0, fs, 2), 0.0)
-    env_vo = env_vo / max(float(np.max(env_vo)), 1e-9)
-    t_arr = np.arange(n_out) / fs
-    sub_osc = 0.65 * np.sin(2.0 * np.pi * 44.0 * t_arr) + 0.35 * np.sin(2.0 * np.pi * 58.0 * t_arr)
-    vo_lfe = sub_osc * (env_vo ** 1.15) + 0.55 * dsp.filt(deep, "bandpass", [40.0, 110.0], fs, 2)
-    vo_lfe = vo_lfe / max(float(np.max(np.abs(vo_lfe))), 1e-9) * 0.90
-    return vo_main, vo_warm, vo_lfe
+    # 360-degree rising kinetic vortex (SL -> FL -> FR -> SR -> ceiling)
+    vortex = _sweep_whoosh(3.8, 180.0, 6200.0, fs, seed=401) * 0.36
+    b.place3d(
+        vortex, t_sig,
+        lambda t: (
+            2.2 * math.sin(2.5 * math.pi * (t - t_sig) / 3.8 - 0.75 * math.pi),
+            2.2 * math.cos(2.5 * math.pi * (t - t_sig) / 3.8 - 0.75 * math.pi),
+            0.1 + 2.0 * min(1.0, max(0.0, (t - t_sig) / 3.2)),
+        ),
+        spread=16.0, phase_cue=True, doppler=True,
+    )
+
+    # Dual counter-rotating overhead crystalline arcs converging at ceiling zenith on tag_in
+    t_arc = t_sig + 0.15
+    arc_l = (
+        dsp.bell(220.0, 3.6, decay=0.85, fs=fs) * 0.14
+        + dsp.bell(329.63, 3.6, decay=0.95, fs=fs) * 0.12
+        + dsp.bell(659.25, 3.6, decay=1.15, fs=fs) * 0.10
+        + _sweep_whoosh(3.6, 1200.0, 7600.0, fs, seed=402) * 0.14
+    )
+    arc_r = (
+        dsp.bell(277.18, 3.6, decay=0.85, fs=fs) * 0.14
+        + dsp.bell(493.88, 3.6, decay=0.95, fs=fs) * 0.11
+        + dsp.bell(987.77, 3.6, decay=1.15, fs=fs) * 0.09
+        + _sweep_whoosh(3.6, 1400.0, 8200.0, fs, seed=403) * 0.14
+    )
+    b.place3d(
+        arc_l, t_arc,
+        lambda t: (
+            -1.9 + 3.8 * min(1.0, max(0.0, (t - t_arc) / 3.2)),
+            -1.4 + 3.2 * min(1.0, max(0.0, (t - t_arc) / 3.2)),
+            0.35 + 1.95 * math.sin(math.pi * min(1.0, max(0.0, (t - t_arc) / 3.2))),
+        ),
+        spread=14.0, phase_cue=True, doppler=True,
+    )
+    b.place3d(
+        arc_r, t_arc,
+        lambda t: (
+            1.9 - 3.8 * min(1.0, max(0.0, (t - t_arc) / 3.2)),
+            -1.4 + 3.2 * min(1.0, max(0.0, (t - t_arc) / 3.2)),
+            0.35 + 1.95 * math.sin(math.pi * min(1.0, max(0.0, (t - t_arc) / 3.2))),
+        ),
+        spread=14.0, phase_cue=True, doppler=True,
+    )
+
+    # Wide 7-speaker room-dissolving harmonic bloom at tag_in
+    bloom = (
+        dsp.bell(440.0, 4.2, decay=0.75, fs=fs) * 0.10
+        + dsp.bell(659.25, 4.2, decay=0.85, fs=fs) * 0.08
+        + _sweep_whoosh(4.2, 420.0, 5400.0, fs, seed=404) * 0.14
+    )
+    b.decorrelated_bed(bloom, t_tag - 0.15, gain=0.95, tau_ms=15.0, seed=9)
+    add_rev(bloom, t_tag - 0.15, 0.50)
 
 
 def mix(tl, layout="5.1.2"):
@@ -304,6 +350,7 @@ def mix(tl, layout="5.1.2"):
         spread=12.0, phase_cue=True,
     )
     _add_rev(halo_bell, ev["tag_in"], 0.35)
+    _add_spatial_signature(b, ev, fs, _add_rev)
 
     # Apply shared room reverb
     b.room(reverb_send, seconds=2.6, gain=0.28, predelay=0.02)
@@ -316,35 +363,6 @@ def mix(tl, layout="5.1.2"):
     if n_tap > 0:
         b.x[i_sil0 - n_tap:i_sil0] *= np.linspace(1.0, 0.0, n_tap)[:, None]
     b.x[i_sil0:i_sil1] = 0.0
-
-    # ------------------------------------------------------------------ 4. Optional Kokoro-82M Climax Voice on C
-    vo_path = os.path.join(film.PATH, "vo", "00.wav")
-    if os.path.exists(vo_path):
-        vo = dsp.load(vo_path, fs)
-        vo_mono = vo[:, 0] if vo.ndim > 1 else vo
-        vo_main, vo_warm, vo_lfe = _deepen_voice(vo_mono, fs)
-        t_v = ev["voice_in"]
-        iv0 = int(round(t_v * fs))
-        iv1 = min(n_total, iv0 + len(vo_main))
-        nv = max(0, iv1 - iv0)
-        if nv > 0:
-            # Smoothly duck non-LFE channels by ~6 dB under the deepened spoken line
-            duck = np.ones(n_total)
-            pad_n = int(0.25 * fs)
-            d0, d1 = max(i_sil1, iv0 - pad_n), min(n_total, iv1 + pad_n)
-            duck[iv0:iv1] = 0.50
-            if iv0 > d0:
-                duck[d0:iv0] = np.linspace(1.0, 0.50, iv0 - d0)
-            if d1 > iv1:
-                duck[iv1:d1] = np.linspace(0.50, 1.0, d1 - iv1)
-            for nm in b.names:
-                if nm != "LFE":
-                    b.x[:, b.idx(nm)] *= duck
-            targets = ["C"] if "C" in b.names else ["L", "R"]
-            b.direct(vo_main, t_v, targets, gain=1.0 if "C" in b.names else 0.72)
-            if "FL" in b.names and "FR" in b.names:
-                b.direct(vo_warm, t_v, ["FL", "FR"], gain=1.0)
-            b.lfe_sculpt(vo_lfe, t_v, gain=0.92)
 
     # Match picture fade-in / fade-out
     t_all = dsp.tt(d_total, fs)

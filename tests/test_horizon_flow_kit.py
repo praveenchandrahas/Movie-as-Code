@@ -6,7 +6,6 @@ import sys
 import numpy as np
 
 from movie_as_code import film
-from movie_as_code.sound import dsp
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 TOOLS = os.path.join(ROOT, "films", "horizon", "tools")
@@ -66,15 +65,15 @@ def test_apply_join_eases_locks_join_middles():
     assert 50.0 < float(eased[171].mean()) < 210.0
 
 
-def test_deepen_voice_lowers_pitch_and_adds_sub_bass():
+def test_horizon_spatial_signature_hits_lfe_heights_and_surrounds():
+    mod = film.load("films/horizon")
+    assert mod.VOICE == []
     spec = importlib.util.spec_from_file_location("horizon_sound", os.path.join(ROOT, "films", "horizon", "sound.py"))
     hs = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(hs)
-    fs = 48000
-    t = np.arange(fs) / fs
-    synth = np.sin(2.0 * np.pi * 140.0 * t) * dsp.env(fs, 0.05, 0.1, fs)
-    vo_main, vo_warm, vo_lfe = hs._deepen_voice(synth, fs)
-    assert len(vo_main) > int(1.14 * len(synth))
-    assert len(vo_warm) == len(vo_main) and len(vo_lfe) == len(vo_main)
-    sub_energy = float(np.sqrt(np.mean(dsp.filt(vo_lfe, "lowpass", 100.0, fs, 2) ** 2)))
-    assert sub_energy > 0.15
+    b = hs.mix(mod.TL, "5.1.2")
+    fs = mod.TL.sample_rate
+    seg = b.x[int(round(51.5 * fs)):int(round(55.5 * fs))]
+    for nm in ("LFE", "TFL", "TFR", "SL", "SR"):
+        rms = float(np.sqrt(np.mean(seg[:, b.idx(nm)] ** 2)))
+        assert rms > 0.02, f"expected strong spatial signature energy on {nm}, got {rms}"

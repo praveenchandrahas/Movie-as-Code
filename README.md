@@ -77,7 +77,7 @@ films/NAME/sound.py     mix(tl, layout)        the soundtrack from the same even
         |
         v
 python -m movie_as_code.render   ->  EXR frames, scene-linear light (1.0 = 100 nits)
-python -m movie_as_code.sound    ->  24-bit WAV, stereo or 5.1
+python -m movie_as_code.sound    ->  24-bit WAV, stereo, 5.1, or 5.1.2 (8-ch pre-panned/pre-phased)
 python -m movie_as_code.assemble ->  HDR10 MKV (SDR with --sdr), chapters, and a report:
                                      missing frames, flashes, how visible each hidden join is, peak light
 ```
@@ -142,13 +142,36 @@ The pieces:
   tunes Cycles for the scene. [`movie_as_code/blender/parts.py`](movie_as_code/blender/parts.py) has a physical sky
   and sun, broken cumulus with a cloud guaranteed where a join happens, open water, rain, a camera path, cards that
   fill the frame, and titles.
-- **Sound**: `sound.py` with `mix(tl, layout)` built from [`dsp.py`](movie_as_code/sound/dsp.py) (panning in stereo or
-  5.1, pads, bells, low hits, a reverb, BS.1770 loudness and true peak), or any music file given to `assemble --audio`.
+- **Sound**: `sound.py` with `mix(tl, layout)` built from [`dsp.py`](movie_as_code/sound/dsp.py) (stereo, 5.1, or
+  pre-panned/pre-phased 5.1.2 with 3D VBAP, Haas ITD, all-pass phase cues, Doppler, decorrelated beds, sculpted LFE,
+  pads, bells, low hits, reverb, BS.1770 loudness and true peak), or any music file given to `assemble --audio`.
 - **Voice-over (optional)**: list `VOICE = [(time, "text")]` in `film.py`, run `scripts/get-voice-model.sh` once and
   `python -m movie_as_code.voice films/yourfilm`. It uses Kokoro-82M, a small open model that runs on the CPU; any
   voice you have the right to use works instead, as long as its WAV files land in `films/yourfilm/vo/`.
 - **Output**: HDR10 (PQ, BT.2020, mastered to 1000 nits by default, `--peak` to change) is the default; `--sdr` adds
   a BT.709 file.
+
+## Hybrid workflow & 5.1.2 spatial sound
+
+[`films/horizon`](films/horizon) (*Wavefront: Horizon Rush*, 60 s at 24 fps) extends the pipeline to pair Blender
+Cycles precision with photoreal 1080p generative biome shots and discrete 5.1.2 spatial audio:
+
+- **Hybrid anchor & EXR workflow ([`flow_kit.py`](films/horizon/tools/flow_kit.py))**:
+  - `anchors`: generates frame-locked mist-veil plates (`01-join-spray.png`..`05-join-cloud.png`) plus `06-join-horizon.png`
+    straight from Cycles `finale` so both scenes share exact join imagery.
+  - `review`: scores each 1080p take for anchor seam stops/SSIM, Harding-style flashes/s, and optical-flow motion curves
+    into [`films/horizon/takes.json`](films/horizon/takes.json) and `motion_curves.json`.
+  - `ingest --anchors`: lifts SDR takes into scene-linear EXRs with clamped temporal de-flicker (`temporal_deflicker`)
+    and smoothstep mist-veil boundary easing (`apply_join_eases`) so generative biomes (`surf`, `canyon`, `mesa`,
+    `dunes`, `glacier`, `clouds`) join seamlessly into the Cycles climax (`finale`, 396 frames).
+- **Pre-panned & pre-phased 5.1.2 (`--layout 5.1.2`)**: outputs 8 channels (`FL, FR, C, LFE, TFL, TFR, SL, SR` in 7.1
+  FLAC container order for PipeWire / CamillaDSP rigs) with measured room speaker vectors (`SPEAKERS`), `Bus.place3d`
+  (3D VBAP, cubic fractional-delay Haas ITD, complementary all-pass phase steering, Doppler), `Bus.decorrelated_bed`,
+  `Bus.lfe_sculpt` (30–105 Hz contour), and optical-flow envelope modulation.
+
+![Wavefront: Horizon Rush Gate 5 contact sheet](docs/img/horizon-gate5-sheet.jpg)
+
+*Gate 5 `960 x 540` preview contact sheet (`1.5 s` steps): 6 ingested 1080p Flow biomes joined via softened mist veils into the animatic `finale` placeholder ahead of the Cycles GPU render.*
 
 ## The final render on a rented GPU
 
@@ -191,7 +214,8 @@ deleted frame, checksums, the cost test), not on a GPU yet.
 
 | What | How | Result |
 |---|---|---|
-| Timeline maths, PQ curve, flash and join checks, panning, loudness, WAV round trip | 23 automated tests (`python -m pytest`) | Pass, locally and on CI |
+| Timeline maths, PQ curve, flash and join checks, 5.1.2 3D VBAP/decorrelation/LFE, `flow_kit` & spatial signature | 31 automated tests (`python -m pytest`) | Pass, locally |
+| *Wavefront: Horizon Rush* (`films/horizon`) Gate 3–5 | Gate 3 animatic, Gate 4 Round 2 `finale` stills, 6 ingested 1080p Flow takes (`1,116` EXRs), and Gate 5 `960 x 540` HDR10 + SDR preview with 8-ch 24-bit FLAC; contact sheet inspected | 0 missing frames; joins `0.000–0.101` stops (`joins_ok: true`); `flash_check: pass` (`1.5/s` full, `2.0/s` quarter); GPU `finale` render not yet run |
 | Assembly end to end | A synthetic two-scene film assembled to HDR10 and SDR in the tests; HDR10 flags read back with ffprobe | Pass |
 | The example film's scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
 | The example film as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
