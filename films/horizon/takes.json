@@ -1,0 +1,124 @@
+{
+ "film": "Wavefront: Horizon Rush",
+ "fps": 24,
+ "target_frames": 186,
+ "anchors": {
+  "00-surf-start.png": {
+   "sha256": "32c31a19a361f5d1df5397cd891e7926efd90b84d981fb214a4a790d9cf1ae80",
+   "bytes": 3141352,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 1.173
+  },
+  "01-join-spray.png": {
+   "sha256": "d4c33b0840887c457a3211615c0809e4afcec12650b972e9b8f475d149542ed4",
+   "bytes": 1056703,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 0.167
+  },
+  "02-join-vapour.png": {
+   "sha256": "a08b244aede6f8e50de2751cd99a874dbf25f357a938e1ac737ed716aace4f86",
+   "bytes": 1109411,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 0.257
+  },
+  "03-join-dust.png": {
+   "sha256": "c37ce239a8feb3df4a5ea4b7d9e8d8429420029c6dcb6e81d0c4021e81dc103a",
+   "bytes": 1082577,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 0.14
+  },
+  "04-join-glare.png": {
+   "sha256": "830f2be502091a25d70498b8a74e38a2167f579beaa28deb7c415f6ae93bd5db",
+   "bytes": 1010873,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 0.179
+  },
+  "05-join-cloud.png": {
+   "sha256": "5a8fe5fdcf6e7d664e7a6a4cea01729ce39ed2c04a7cbe61544ec2a9892d9f29",
+   "bytes": 1076056,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 0.229
+  },
+  "06-join-horizon.png": {
+   "sha256": "c74c2a430c569eef8f2efc07ea09986710d44c7267265fb9835a5607ac1aae58",
+   "bytes": 1188458,
+   "width": 1920,
+   "height": 1080,
+   "fill_stops": 0.041
+  }
+ },
+ "scenes": {
+  "surf": {
+   "start_anchor": "00-surf-start.png",
+   "end_anchor": "01-join-spray.png",
+   "start_s": 0.0,
+   "end_s": 7.75,
+   "join_in": null,
+   "join_out": 7.5,
+   "prompt": "Ultra-photorealistic 16:9 aerial cinematography, one continuous 8-second forward FPV flight with zero cuts. Starting directly from the first frame, skimming fast over dazzling sunlit electric-turquoise tropical ocean swells as a translucent turquoise wave rises and curls high on the left, arcing overhead with crystal sunlight blazing through the crest; in the final second the wave crashes into radiant sunlit white sea-spray that smoothly fills the entire frame to match the last frame. High-brightness morning sun, vivid natural ocean colours, real camera motion blur, 24mm large-format lens. No people, boats, birds, text, or slow-motion cuts.",
+   "takes": [],
+   "chosen": null
+  },
+  "canyon": {
+   "start_anchor": "01-join-spray.png",
+   "end_anchor": "02-join-vapour.png",
+   "start_s": 7.25,
+   "end_s": 15.0,
+   "join_in": 7.5,
+   "join_out": 14.75,
+   "prompt": "Ultra-photorealistic 16:9 aerial cinematography, one continuous 8-second forward flight with zero cuts. Emerging out of the bright white sea-spray of the first frame into a sunbeam-lit lush emerald-green mossy river gorge flanked by twin thundering waterfalls; flying fast over turquoise-jade water under a luminous rainbow mist arc and whipping closely past sunlit wet fern-covered canyon walls left then right before plunging into warm golden sunlit waterfall vapour that fills the whole frame to match the last frame. Bright high-APL daylight, rich emerald and turquoise colours, 24mm cinema lens. No people, buildings, birds, or text.",
+   "takes": [],
+   "chosen": null
+  },
+  "mesa": {
+   "start_anchor": "02-join-vapour.png",
+   "end_anchor": "03-join-dust.png",
+   "start_s": 14.5,
+   "end_s": 22.25,
+   "join_in": 14.75,
+   "join_out": 22.0,
+   "prompt": "Ultra-photorealistic 16:9 aerial cinematography, one continuous 8-second forward flight with zero cuts. Emerging from the warm golden vapour of the first frame toward a towering sunlit vermilion-terracotta sandstone arch against a vivid cobalt-azure sky; blasting straight underneath the sandstone arch, banking sharply low over sunlit ledges bursting with vivid magenta and golden desert wildflowers, and diving into a swirling sunlit amber dust cloud that fills the entire frame to match the last frame. Crisp afternoon sunlight, saturated terracotta and floral colours, 24mm cinema lens. No people, roads, vehicles, or text.",
+   "takes": [],
+   "chosen": null
+  },
+  "dunes": {
+   "start_anchor": "03-join-dust.png",
+   "end_anchor": "04-join-glare.png",
+   "start_s": 21.75,
+   "end_s": 29.5,
+   "join_in": 22.0,
+   "join_out": 29.25,
+   "prompt": "Ultra-photorealistic 16:9 aerial cinematography, one continuous 8-second forward flight with zero cuts. Breaking out of the golden-amber dust of the first frame to skim inches above the wind-rippled razor spine of fiery crimson-orange desert dunes beneath a deep cobalt sky; crisp windblown sand streaks swirl past the lens as the camera climbs fast up the steep dune ridge, cresting the peak straight into blinding warm golden solar glare that fills the whole frame to match the last frame. Rich golden-hour sunlight, sharp wind-rippled sand texture, 24mm cinema lens. No people, tracks, vehicles, or text.",
+   "takes": [],
+   "chosen": null
+  },
+  "glacier": {
+   "start_anchor": "04-join-glare.png",
+   "end_anchor": "05-join-cloud.png",
+   "start_s": 29.0,
+   "end_s": 36.75,
+   "join_in": 29.25,
+   "join_out": 36.5,
+   "prompt": "Ultra-photorealistic 16:9 aerial cinematography, one continuous 8-second forward flight with zero cuts. Clearing from the golden glare of the first frame into a brilliant sunlit Alpine glacier canyon, skimming fast over a glowing electric-sapphire meltwater river between sparkling white snow walls and jagged translucent sapphire-blue ice spires catching crisp sun glints; accelerating upward straight into a luminous sunlit white cumulus cloud wall that smoothly fills the whole frame to match the last frame. High-brightness mountain light, deep sapphire and crisp snow colours, 24mm cinema lens. No people, gear, or text.",
+   "takes": [],
+   "chosen": null
+  },
+  "clouds": {
+   "start_anchor": "05-join-cloud.png",
+   "end_anchor": "06-join-horizon.png",
+   "start_s": 36.25,
+   "end_s": 44.0,
+   "join_in": 36.5,
+   "join_out": 43.75,
+   "prompt": "Ultra-photorealistic 16:9 aerial cinematography, one continuous 8-second forward flight with zero cuts. Bursting out of the sunlit white cloud of the first frame to soar fast just above an endless golden-hour ocean of towering warm amber, coral, and sunlit gold cumulus cloud billows beneath a rich deep cerulean sky; long golden sun rays fan overhead as the camera surges straight toward the glowing solar horizon until radiant golden-white horizon light fills the entire frame to match the last frame. Rich sunset colour, volumetric cloud detail, 24mm cinema lens. No aircraft, birds, or text.",
+   "takes": [],
+   "chosen": null
+  }
+ }
+}
