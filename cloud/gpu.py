@@ -53,7 +53,7 @@ ap.add_argument("--samples", type=int, default=128, help="Cycles samples")
 ap.add_argument("--eevee-samples", type=int, default=64)
 ap.add_argument("--res", default="1920x1080")
 ap.add_argument("--gpu", default="optix", choices=["optix", "cuda", "cpu"], help="render: cpu only to test the script")
-ap.add_argument("--scenes", default="", help="render: comma-separated scenes, in order (default: all, by start time)")
+ap.add_argument("--scenes", default="", help="comma-separated scenes, in order (default: all, by start time)")
 ap.add_argument("--out", default=os.path.join(ROOT, "frames"))
 ap.add_argument("--drive", default="", help="render: rclone destination to back up to while rendering")
 ap.add_argument("--sync-min", type=float, default=15.0)
@@ -263,11 +263,16 @@ def blender(scene, frames, samples, gpu, label, out, resume=False, echo=True):
     return got, first, None if p.returncode == 0 else "exit %d: %s" % (p.returncode, " / ".join(tail[-4:]))
 
 
-def warm_up():
+def selected_scenes():
+    order = [x for x in a.scenes.split(",") if x] or [s.name for s in sorted(TL.scenes, key=lambda s: s.start)]
+    return [TL.scene(s) for s in order]
+
+
+def warm_up(scenes=None):
     """The first Cycles render on a machine loads the GPU kernels; try OptiX, then CUDA."""
     if a.gpu == "cpu":
         return "cpu"
-    cyc = [s for s in TL.scenes if s.engine == "cycles"]
+    cyc = [s for s in (scenes or TL.scenes) if s.engine == "cycles"]
     if not cyc:
         return a.gpu
     s = cyc[0]
@@ -284,12 +289,13 @@ def warm_up():
 
 # ------------------------------------------------------------------ test
 def test():
-    gpu = warm_up()
+    scenes = selected_scenes()
+    gpu = warm_up(scenes)
     hard = getattr(film, "GPU_TEST", {})
     results = []
     tdir = os.path.join(a.out, "test")
-    print("\n-- hard frames of every scene at %s, %d samples" % (a.res, a.samples), flush=True)
-    for s in sorted(TL.scenes, key=lambda s: s.start):
+    print("\n-- hard frames of %s at %s, %d samples" % (", ".join(s.name for s in scenes), a.res, a.samples), flush=True)
+    for s in scenes:
         if time.time() > DEADLINE - 30:
             print("   skipped %s: out of time" % s.name, flush=True)
             continue
@@ -325,7 +331,7 @@ def test():
     build = max([r["build"] for r in results if r.get("build")] or [60.0])
     left = a.cap - total - MARGIN
     print("\n== Results ==\n%-12s %-6s %7s %10s" % ("scene", "engine", "frames", "s/frame"))
-    for s in TL.scenes:
+    for s in scenes:
         m = per.get(s.name)
         print("%-12s %-6s %7d %10s" % (s.name, s.engine, TL.scene_frames(s.name),
                                         "%.1f" % (sum(m) / len(m)) if m else "not measured"))
@@ -335,7 +341,7 @@ def test():
     rows = []
     for smp in (64, 128, 192, 256):
         sec = 0.0
-        for s in TL.scenes:
+        for s in scenes:
             if s.name in per:
                 m = sum(per[s.name]) / len(per[s.name])
                 sec += TL.scene_frames(s.name) * (m * ratio[smp] if s.engine == "cycles" else m) + build
@@ -345,7 +351,7 @@ def test():
         print("final at %3d samples: about %5.1f GPU-hours, $%.2f  %s" % (smp, sec / 3600, cost,
                                                                           "fits (15% spare)" if rows[-1][3] else "does NOT fit"))
     print("\nspent: this test $%.3f; film total $%.2f; left under the $%.2f cap: $%.2f" % (here, total, a.cap, left))
-    missing = [s.name for s in TL.scenes if s.name not in per]
+    missing = [s.name for s in scenes if s.name not in per]
     if missing:
         print("NOT MEASURED: %s (the projection leaves them out, so it is too low)" % ", ".join(missing))
     print("\n==== RESULT (paste this back to your assistant) ====")
@@ -405,13 +411,12 @@ def render_scene(s, gpu):
 
 
 def render():
-    order = [x for x in a.scenes.split(",") if x] or [s.name for s in sorted(TL.scenes, key=lambda s: s.start)]
-    for s in order:
-        TL.scene(s)                              # fails clearly on a scene the timeline does not have
+    scenes = selected_scenes()
+    order = [s.name for s in scenes]
     if a.drive:
         print("   backing up to %s every %g min and after each scene" % (a.drive, a.sync_min), flush=True)
         threading.Thread(target=uploader, daemon=True).start()
-    gpu = warm_up()
+    gpu = warm_up(scenes)
     for s in order:
         while state["capped"]:
             time.sleep(5)
