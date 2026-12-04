@@ -10,18 +10,25 @@ good enough. You write and run the code, render, check and report. Read `README.
   Use `ctx.t(frame)` and `ctx.f(time)` to move between the scene's frames and film time.
 - Shared things (a camera path through the whole film, a cloud field, the light) go in a module the scenes import,
   like `films/example/world.py`. At a hidden join both scenes must render the same place, the same way.
-- `films/NAME/sound.py` holds `mix(tl, layout)` (stereo or 5.1). A director may instead hand you a music file:
-  give it to `assemble --audio` directly.
+- `films/NAME/sound.py` holds `mix(tl, layout)` (stereo, 5.1 or 5.1.2). A director may instead hand you a music
+  file: give it to `assemble --audio` directly. For 5.1.2, the speaker directions in `dsp.SPEAKERS_512` are the
+  author's room; for anyone else's, ask for theirs and pass them as `Bus(tl, "5.1.2", speakers={...})`.
+- A **hybrid film** uses generated video shots for some scenes (see "Generated shots" below). Its take records live
+  in the film folder (`films/horizon/takes.json` is the model); its scene modules stay as placeholders for the
+  animatic.
 
 ## The gates (do not skip them)
-1. **Brief** written down and agreed: length, aspect, HDR or SDR screen, audio, spending cap, purpose.
+1. **Brief** written down and agreed: length, aspect, HDR or SDR screen, audio, spending cap, purpose, and which
+   scenes (if any) will be generated rather than rendered. Generated shots are the director's choice, never a
+   shortcut you take on your own.
 2. **Story and timeline** in `film.py`, read back to the director in plain words, approved.
 3. **Animatic**: low-res drafts (`--res 384x216 --samples 8`, or the CI `film` workflow). Show contact sheets and
    the draft video, never code. Ask what to change.
 4. **Look development** scene by scene. Show stills. Expect several rounds for anything photoreal, and say so early.
 5. **Sound** from the same events.
 6. **Cost test** (`cloud/bootstrap.sh test`) before any paid render; show the projection; the director decides.
-7. **Final render, assembly and checks**; then the director watches it on the real screen.
+7. **Final render, assembly and checks**; then the director watches it on the real screen and listens in the real
+   room.
 
 Approval is the director's words ("approved", "go ahead", "looks good"). Silence, or a question, is not approval.
 
@@ -30,14 +37,23 @@ Approval is the director's words ("approved", "go ahead", "looks good"). Silence
   look at it) before you say a scene works. A draft on CI is not a film watched on a screen: say which you have done.
 - **Say what was not checked**, in the same message as what was.
 - **Scripts the director runs must be verbose**: say what they are doing and print progress every few seconds.
+- **Say what was heard, not only what was computed.** A sound cue (height, timing or phase tricks, Doppler) is
+  something the code does; whether it works is something the director hears in the room. Do not describe a cue's
+  effect on the listener until they have.
 - **Money:** the cap is the director's. It is enforced inside the scripts (`--cap`), and you show the projected cost
   before any paid run. Remind them to destroy rented machines; a stopped instance still bills for its disk.
+  Generation credits are spending too: say how many takes you plan before asking for them, and log what was used.
 - **Hidden joins:** plan each one where something fills the frame in both scenes (dark, cloud, spray, haze), render
-  both scenes from the same shared camera path and light, and read the `joins` part of the assembly report.
+  both rendered scenes from the same shared camera path and light, and read the `joins` part of the assembly report.
   A join that reports more than about 0.75 stops apart will show.
 - **Photosensitivity:** the assembly's flash check must pass (`"flash_check": "pass"`) before anyone watches the film.
-- **Outside material** (stock footage, recordings, fonts, music) only with a licence that allows it, listed in a
-  manifest in the film folder with its source and licence. Never commit downloaded media you have no right to share.
+- **Outside material** (stock footage, recordings, fonts, music, generated shots) only with a licence or terms that
+  allow it, listed in a manifest in the film folder with its source and licence. Never commit downloaded media you
+  have no right to share.
+- **Never commit outputs.** Frames, cuts, mixes, previews and generated takes (`frames/`, `cut/`, `out/`, `*.exr`,
+  `*.mkv`, `mix*.wav`, `films/*/vo/`) stay out of git; never use `git add -f` to get past `.gitignore`. Git keeps
+  every file forever: one committed draft makes every future clone download it. Finished films go in a release;
+  a contact sheet or a few stills for the README go in `docs/img/`, scaled down.
 - **No imitation of studio trailers**, logos or trademarked sounds (no Dolby, THX or IMAX marks or sounds), and no
   real people's likeness or voice without permission.
 - **Engines:** frames are named `SCENE_ENGINE_NNNN.exr`. The assembly leaves out frames from another engine than the
@@ -47,4 +63,25 @@ Approval is the director's words ("approved", "go ahead", "looks good"). Silence
 - **No Ambient Occlusion or Bevel nodes** in Cycles materials unless they are essential: on NVIDIA (OptiX) they switch
   every shader to a slower kernel. Film II's gorge rendered 8x slower than its other scenes until its AO node went;
   the path tracer already shades the hollows. The cost test flags a scene that is far slower than the rest.
-- Keep the EXR frames of a final render: re-grading, re-encoding and remixing then cost nothing.
+- Keep the EXR frames of a final render (outside git): re-grading, re-encoding and remixing then cost nothing.
+
+## Generated shots (hybrid films)
+A generated shot gives up what rendering guarantees: exact values, a shared camera, and a film anyone can rebuild
+from the repository. Keep everything else, and say which is which.
+- **Plan the joins around anchors.** Each generated shot starts and ends on a frame you make (`flow_kit anchors`):
+  a full-frame veil (spray, vapour, dust, glare, cloud) at a join, or a frame from the rendered scene it leads into.
+  Ask the generator for the shot between those frames.
+- **Record every take** you are given, chosen or not, before judging it: file name, checksum, model and version,
+  prompt, settings, date and credits (`flow_kit review` adds the checksum and the scores to `takes.json`). The raw
+  video stays out of git; the record is what lets anyone see what was used.
+- **Review takes like renders.** Show the director the take's first and last frames against the anchors, its flash
+  count and its contact sheet. A take that fails the flash check, or does not land on its anchors, is not used
+  without the director's approval in words.
+- **Report joins honestly.** For a generated shot, the join number measures how well the two veils match, not
+  whether the camera carries through. Say so when you report it, and look at the join in motion before calling it
+  hidden.
+- **Name generated frames clearly.** Ingested frames currently use the scene's engine name from the timeline
+  (`cycles`), so the engine check cannot tell them from renders; keep each scene wholly rendered or wholly
+  generated, and limit the GPU cost test and render to the rendered scenes with `--scenes`.
+- **Credit the source.** The README says which scenes came from which generator, and that the footage comes under
+  its terms rather than this repository's licence.
