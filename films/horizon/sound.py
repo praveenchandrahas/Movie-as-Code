@@ -2,6 +2,7 @@
 
 All event times come from film.TL. Builds in "5.1.2" (FL, FR, C, LFE, TFL, TFR, SL, SR in 7.1 container order for
 PipeWire -> CamillaDSP -> Z906 + ceiling amp), as well as "5.1" and "stereo" preview fold-downs."""
+import json
 import math
 import os
 import sys
@@ -19,11 +20,53 @@ def _load_film_module():
     return film
 
 
+def _load_motion_curves(film_path):
+    path = os.path.join(film_path, "motion_curves.json")
+    if not os.path.exists(path):
+        return {}
+    return json.load(open(path)).get("scenes", {})
+
+
+def _motion_envelope(curves, sc_name, t0, n_samples, tl, fs):
+    curve = curves.get(sc_name)
+    if not curve:
+        return np.ones(n_samples)
+    sc = tl.scene(sc_name)
+    t_abs = t0 + np.arange(n_samples) / fs
+    t_grid = np.linspace(sc.start, sc.end, len(curve))
+    energy = np.interp(t_abs, t_grid, np.asarray(curve, dtype=float), left=curve[0], right=curve[-1])
+    return 0.75 + 0.45 * energy
+
+
 def _sweep_whoosh(d, f_lo, f_hi, fs, seed):
     t = dsp.tt(d, fs)
     nz = dsp.pink(d, fs, seed=seed)
     lo = dsp.filt(nz, "bandpass", [f_lo, f_hi], fs, 2)
     return lo * dsp.env(len(t), 0.12 * d, 0.28 * d, fs)
+
+
+def _deepen_voice(vo_mono, fs):
+    """Lower voice pitch by 2.5 semitones and add warm chest resonance + syllable-tracked sub-bass."""
+    x = np.asarray(vo_mono, dtype=float)
+    rate = 2.0 ** (-2.5 / 12.0)
+    n_out = max(1, int(round(len(x) / rate)))
+    deep = np.interp(np.linspace(0.0, len(x) - 1, n_out), np.arange(len(x)), x)
+    deep = deep / max(float(np.max(np.abs(deep))), 1e-9)
+
+    chest = dsp.filt(deep, "bandpass", [55.0, 185.0], fs, 2)
+    clar = dsp.filt(deep, "bandpass", [2400.0, 6500.0], fs, 2)
+    vo_main = deep + 1.35 * (np.tanh(2.2 * chest) / 2.2) + 0.25 * clar
+    vo_main = vo_main / max(float(np.max(np.abs(vo_main))), 1e-9) * 0.64
+
+    vo_warm = dsp.filt(deep, "lowpass", 280.0, fs, 2) * 0.28
+
+    env_vo = np.maximum(dsp.filt(np.abs(deep), "lowpass", 12.0, fs, 2), 0.0)
+    env_vo = env_vo / max(float(np.max(env_vo)), 1e-9)
+    t_arr = np.arange(n_out) / fs
+    sub_osc = 0.65 * np.sin(2.0 * np.pi * 44.0 * t_arr) + 0.35 * np.sin(2.0 * np.pi * 58.0 * t_arr)
+    vo_lfe = sub_osc * (env_vo ** 1.15) + 0.55 * dsp.filt(deep, "bandpass", [40.0, 110.0], fs, 2)
+    vo_lfe = vo_lfe / max(float(np.max(np.abs(vo_lfe))), 1e-9) * 0.90
+    return vo_main, vo_warm, vo_lfe
 
 
 def mix(tl, layout="5.1.2"):
@@ -33,6 +76,7 @@ def mix(tl, layout="5.1.2"):
     d_total = tl.duration
     n_total = len(b.x)
     reverb_send = np.zeros(n_total)
+    curves = _load_motion_curves(film.PATH)
 
     def _add_rev(mono, t0, gain):
         i0 = int(round(t0 * fs))
@@ -49,14 +93,15 @@ def mix(tl, layout="5.1.2"):
     t_s = dsp.tt(d_surf, fs)
     surf_env = dsp.env(len(t_s), 0.6, 1.2, fs) * np.interp(
         t_s, [0.0, ev["crest_slam"], ev["join_spray"], d_surf], [0.55, 1.0, 0.85, 0.2]
-    )
+    ) * _motion_envelope(curves, "surf", 0.0, len(t_s), tl, fs)
     b.decorrelated_bed(surf_bed * surf_env * 0.16, 0.0, gain=1.0, tau_ms=14.0, seed=1)
 
     # Emerald canyon & twin waterfalls roar
     t_can0 = ev["join_spray"] - 0.5
     d_can = (ev["join_dust"] + 0.5) - t_can0
     can_bed = dsp.filt(dsp.pink(d_can, fs, seed=102), "bandpass", [220.0, 5200.0], fs, 2)
-    b.decorrelated_bed(can_bed * dsp.env(len(can_bed), 0.8, 1.0, fs) * 0.14, t_can0, gain=1.0, tau_ms=13.0, seed=2)
+    can_env = dsp.env(len(can_bed), 0.8, 1.0, fs) * _motion_envelope(curves, "canyon", t_can0, len(can_bed), tl, fs)
+    b.decorrelated_bed(can_bed * can_env * 0.14, t_can0, gain=1.0, tau_ms=13.0, seed=2)
 
     # Twin close-field waterfalls left and right (pre-phased Haas/all-pass cues)
     d_wf = ev["join_vapour"] - ev["join_spray"] + 1.0
@@ -69,13 +114,18 @@ def mix(tl, layout="5.1.2"):
     t_des0 = ev["join_vapour"] - 0.4
     d_des = (ev["join_glare"] + 0.6) - t_des0
     des_bed = dsp.filt(dsp.pink(d_des, fs, seed=105), "bandpass", [140.0, 2600.0], fs, 2)
-    b.decorrelated_bed(des_bed * dsp.env(len(des_bed), 0.9, 1.0, fs) * 0.15, t_des0, gain=1.0, tau_ms=15.0, seed=3)
+    des_motion = 0.5 * (
+        _motion_envelope(curves, "mesa", t_des0, len(des_bed), tl, fs)
+        + _motion_envelope(curves, "dunes", t_des0, len(des_bed), tl, fs)
+    )
+    b.decorrelated_bed(des_bed * dsp.env(len(des_bed), 0.9, 1.0, fs) * des_motion * 0.15, t_des0, gain=1.0, tau_ms=15.0, seed=3)
 
     # High-altitude sapphire glacier crisp air (biased upper/front)
     t_gl0 = ev["join_glare"] - 0.4
     d_gl = (ev["join_cloud"] + 0.6) - t_gl0
     gl_air = dsp.filt(dsp.pink(d_gl, fs, seed=106), "bandpass", [420.0, 7500.0], fs, 2)
-    b.decorrelated_bed(gl_air * dsp.env(len(gl_air), 0.7, 0.9, fs) * 0.12, t_gl0,
+    gl_env = dsp.env(len(gl_air), 0.7, 0.9, fs) * _motion_envelope(curves, "glacier", t_gl0, len(gl_air), tl, fs)
+    b.decorrelated_bed(gl_air * gl_env * 0.12, t_gl0,
                        names=[c for c in ("FL", "FR", "TFL", "TFR", "L", "R") if c in b.names], tau_ms=11.0, seed=4)
 
     # Golden cloud sea wide harmonic pad (wall-dissolving 7-speaker chord)
@@ -137,6 +187,23 @@ def mix(tl, layout="5.1.2"):
     b.lfe_sculpt(arch_thump, ev["arch_pass"], gain=0.82)
     _add_rev(arch_thump * 0.25, ev["arch_pass"], 0.4)
 
+    # Waterfall plunge swell in canyon leading into join_vapour (12.6 - 14.5 s)
+    t_plunge = ev["canopy_whip"][1] - 0.3
+    d_plunge = ev["join_vapour"] - t_plunge - 0.25
+    plunge_roar = _sweep_whoosh(d_plunge, 180.0, 4600.0, fs, seed=211) * 0.21
+    b.place3d(plunge_roar, t_plunge, lambda t: (0.0, 1.8 - 1.2 * (t - t_plunge), 0.4 + 0.8 * (t - t_plunge)),
+              spread=28.0, phase_cue=True, doppler=True)
+    b.lfe_sculpt(dsp.thump(72.0, 44.0, 1.4, sweep=10.0, decay=2.2, fs=fs), t_plunge + 0.3, gain=0.52)
+
+    # Arch light shimmer & desert wildflower bloom accents in mesa
+    t_arch_shimmer = ev["arch_pass"] + 0.4
+    arch_shimmer = dsp.bell(987.77, 1.6, decay=1.9, fs=fs) * 0.065
+    b.place3d(arch_shimmer, t_arch_shimmer, (0.8, 1.8, 1.2), spread=14.0, phase_cue=True)
+    t_bloom = ev["bloom_bank"] - 0.2
+    bloom_accent = dsp.bell(1174.66, 1.8, decay=1.6, fs=fs) * 0.06 + dsp.bell(1479.98, 1.8, decay=1.8, fs=fs) * 0.045
+    b.place3d(bloom_accent, t_bloom, lambda t: (1.5 - 2.4 * min(1.0, max(0.0, t - t_bloom)), 1.6, 0.9),
+              spread=12.0, phase_cue=True)
+
     # Amber dust swirl: full 360-degree vortex around the seat
     dust_vortex = _sweep_whoosh(2.2, 260.0, 4400.0, fs, seed=206) * 0.24
     b.place3d(
@@ -165,10 +232,12 @@ def mix(tl, layout="5.1.2"):
         spread=8.0, phase_cue=True, doppler=True,
     )
 
-    # Ridge launch 44 Hz hit
+    # Ridge launch 44 Hz hit + crest flare shimmer
     launch_hit = dsp.thump(88.0, 44.0, 1.8, sweep=15.0, decay=2.9, fs=fs)
     b.lfe_sculpt(launch_hit, ev["ridge_launch"], gain=0.80)
     b.place3d(launch_hit * 0.26, ev["ridge_launch"], (0.0, 2.0, 0.5), spread=28.0, phase_cue=False)
+    flare = dsp.bell(1567.98, 1.5, decay=1.8, fs=fs) * 0.07 + _sweep_whoosh(1.5, 900.0, 6200.0, fs, seed=212) * 0.14
+    b.place3d(flare, ev["ridge_launch"] + 0.2, (0.0, 1.8, 1.8), spread=18.0, phase_cue=True)
 
     # Three pinpoint 3D crystalline ice cracks (SL, TFR, FR)
     crack_locs = [(-1.8, -1.2, 0.5), (1.0, 1.2, 2.0), (1.2, 2.2, 0.25)]
@@ -179,7 +248,9 @@ def mix(tl, layout="5.1.2"):
         b.place3d(snap, tc, loc, spread=0.0, phase_cue=True)
         _add_rev(snap, tc, 0.45)
 
-    # Golden cloud halo sweep overhead (FL/FR -> TFL/TFR)
+    # Golden cloud-portal swell + halo sweep overhead (FL/FR -> TFL/TFR)
+    portal = _sweep_whoosh(2.0, 240.0, 4600.0, fs, seed=213) * 0.19
+    b.place3d(portal, ev["cloud_break"] - 0.3, (0.0, 1.6, 1.7), spread=30.0, phase_cue=True)
     halo = _sweep_whoosh(2.2, 300.0, 5000.0, fs, seed=208) * 0.18
     b.place3d(
         halo, ev["halo_sweep"] - 0.5,
@@ -251,26 +322,29 @@ def mix(tl, layout="5.1.2"):
     if os.path.exists(vo_path):
         vo = dsp.load(vo_path, fs)
         vo_mono = vo[:, 0] if vo.ndim > 1 else vo
-        vo_mono = vo_mono / max(float(np.max(np.abs(vo_mono))), 1e-9) * 0.52
+        vo_main, vo_warm, vo_lfe = _deepen_voice(vo_mono, fs)
         t_v = ev["voice_in"]
         iv0 = int(round(t_v * fs))
-        iv1 = min(n_total, iv0 + len(vo_mono))
+        iv1 = min(n_total, iv0 + len(vo_main))
         nv = max(0, iv1 - iv0)
         if nv > 0:
-            # Smoothly duck non-LFE channels by ~5 dB under the spoken line
+            # Smoothly duck non-LFE channels by ~6 dB under the deepened spoken line
             duck = np.ones(n_total)
             pad_n = int(0.25 * fs)
             d0, d1 = max(i_sil1, iv0 - pad_n), min(n_total, iv1 + pad_n)
-            duck[iv0:iv1] = 0.56
+            duck[iv0:iv1] = 0.50
             if iv0 > d0:
-                duck[d0:iv0] = np.linspace(1.0, 0.56, iv0 - d0)
+                duck[d0:iv0] = np.linspace(1.0, 0.50, iv0 - d0)
             if d1 > iv1:
-                duck[iv1:d1] = np.linspace(0.56, 1.0, d1 - iv1)
+                duck[iv1:d1] = np.linspace(0.50, 1.0, d1 - iv1)
             for nm in b.names:
                 if nm != "LFE":
                     b.x[:, b.idx(nm)] *= duck
             targets = ["C"] if "C" in b.names else ["L", "R"]
-            b.direct(vo_mono, t_v, targets, gain=1.0 if "C" in b.names else 0.72)
+            b.direct(vo_main, t_v, targets, gain=1.0 if "C" in b.names else 0.72)
+            if "FL" in b.names and "FR" in b.names:
+                b.direct(vo_warm, t_v, ["FL", "FR"], gain=1.0)
+            b.lfe_sculpt(vo_lfe, t_v, gain=0.92)
 
     # Match picture fade-in / fade-out
     t_all = dsp.tt(d_total, fs)

@@ -6,6 +6,7 @@ Usage:
   python films/horizon/tools/flow_kit.py ingest --takes-dir DIR --out-frames DIR [--scenes a,b]
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import time
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
+from scipy.ndimage import gaussian_filter1d
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 if ROOT not in sys.path:
@@ -301,6 +303,66 @@ def cmd_review(args):
     print(f"Wrote {sheet_path}, {ends_path}, {motion_path}", flush=True)
 
 
+def _smoothstep(u):
+    u = float(np.clip(u, 0.0, 1.0))
+    return u * u * (3.0 - 2.0 * u)
+
+
+def deflicker_gains(means, sigma=2.0, min_gain=0.84, max_gain=1.18):
+    """Compute per-frame clamped Gaussian exposure-smoothing gains from mean nits."""
+    m = np.asarray(means, dtype=np.float32)
+    smooth = gaussian_filter1d(m, sigma=sigma, mode="nearest")
+    return np.clip(smooth / np.maximum(m, 1e-3), min_gain, max_gain).astype(np.float32)
+
+
+def temporal_deflicker(frames_nits, sigma=2.0, min_gain=0.84, max_gain=1.18):
+    """Smooth rapid frame-to-frame exposure dips across an (N, H, W, 3) linear nits sequence."""
+    out = np.array(frames_nits, dtype=np.float32, copy=True)
+    means = [float(checks.luminance(f).mean()) for f in out]
+    for i, g in enumerate(deflicker_gains(means, sigma=sigma, min_gain=min_gain, max_gain=max_gain)):
+        out[i] *= g
+    return out
+
+
+def join_blend_weights(n, has_in=False, has_out=False):
+    """Return (w_start, w_end) weight arrays of length n for mist-veil hidden-join easing."""
+    w_start = np.zeros(n, dtype=np.float32)
+    w_end = np.zeros(n, dtype=np.float32)
+    if has_in:
+        for i in range(min(8, n)):
+            w_start[i] = 1.0
+        for i in range(7, min(30, n)):
+            w_start[i] = 1.0 - _smoothstep((i - 7) / 22.0)
+    if has_out:
+        for i in range(154, min(179, n)):
+            w_end[i] = _smoothstep((i - 154) / 24.0)
+        for i in range(178, n):
+            w_end[i] = 1.0
+    return w_start, w_end
+
+
+def apply_join_eases(frames_nits, start_nits=None, end_nits=None):
+    """Blend scene boundaries smoothly into mist-veil join anchors at indices 0..18 and 164..N-1."""
+    out = np.array(frames_nits, dtype=np.float32, copy=True)
+    w_start, w_end = join_blend_weights(len(out), has_in=start_nits is not None, has_out=end_nits is not None)
+    s_arr = np.asarray(start_nits, dtype=np.float32) if start_nits is not None else None
+    e_arr = np.asarray(end_nits, dtype=np.float32) if end_nits is not None else None
+    for i in range(len(out)):
+        if s_arr is not None and w_start[i] > 0.0:
+            out[i] = (1.0 - w_start[i]) * out[i] + w_start[i] * s_arr
+        if e_arr is not None and w_end[i] > 0.0:
+            out[i] = (1.0 - w_end[i]) * out[i] + w_end[i] * e_arr
+    return out
+
+
+def _load_anchor_nits(anchors_dir, filename):
+    im = np.asarray(Image.open(os.path.join(anchors_dir, filename)).convert("RGB"))
+    if filename in MIST_PLATES:
+        # Soft sunlit mist luminance (~65-75 nits) avoids >3/s flash spikes across join crossfades
+        return sdr8_to_linear_nits(im, peak=78.0, lift=0.0).astype(np.float32)
+    return sdr8_to_linear_nits(im).astype(np.float32)
+
+
 def cmd_ingest(args):
     tl = filmlib.load(os.path.join(ROOT, "films", "horizon")).TL
     man = json.load(open(MANIFEST))
@@ -320,12 +382,34 @@ def cmd_ingest(args):
         frames, _ = _decode_mp4(mp4)
         idx = np.arange(target_n) if len(frames) >= target_n and abs(len(frames) - target_n) <= 4 \
             else np.linspace(0, len(frames) - 1, target_n, dtype=int)
+
+        start_nits = _load_anchor_nits(args.anchors, sc_entry["start_anchor"]) \
+            if args.anchors and sc_entry.get("join_in") is not None else None
+        end_nits = _load_anchor_nits(args.anchors, sc_entry["end_anchor"]) \
+            if args.anchors and sc_entry.get("join_out") is not None else None
+
+        means = [float(checks.luminance(sdr8_to_linear_nits(frames[src_i])).mean()) for src_i in idx]
+        gains = deflicker_gains(means)
+        w_start, w_end = join_blend_weights(target_n, has_in=start_nits is not None, has_out=end_nits is not None)
+
         t0 = time.time()
-        for out_i, src_i in enumerate(idx, 1):
-            lin = (sdr8_to_linear_nits(frames[src_i]) / 100.0).astype(np.float32)
-            exr.write(os.path.join(args.out_frames, f"{sc_name}_cycles_{out_i:04d}.exr"), lin)
-            if out_i % 24 == 0 or out_i == target_n:
-                print(f"  {sc_name}: {out_i}/{target_n} frames ({time.time() - t0:.1f} s)", flush=True)
+
+        def _write_one(pos):
+            src_i = idx[pos]
+            lin = (sdr8_to_linear_nits(frames[src_i]) * gains[pos]).astype(np.float32)
+            if start_nits is not None and w_start[pos] > 0.0:
+                lin = (1.0 - w_start[pos]) * lin + w_start[pos] * start_nits
+            if end_nits is not None and w_end[pos] > 0.0:
+                lin = (1.0 - w_end[pos]) * lin + w_end[pos] * end_nits
+            exr.write(os.path.join(args.out_frames, f"{sc_name}_cycles_{pos + 1:04d}.exr"), (lin / 100.0).astype(np.float32))
+            return pos + 1
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            done = 0
+            for _ in pool.map(_write_one, range(target_n)):
+                done += 1
+                if done % 32 == 0 or done == target_n:
+                    print(f"  {sc_name}: {done}/{target_n} frames ({time.time() - t0:.1f} s)", flush=True)
 
 
 def main():
@@ -345,6 +429,7 @@ def main():
     p_ing = sub.add_parser("ingest")
     p_ing.add_argument("--takes-dir", required=True)
     p_ing.add_argument("--out-frames", required=True)
+    p_ing.add_argument("--anchors", default="")
     p_ing.add_argument("--scenes", default="")
 
     args = ap.parse_args()
