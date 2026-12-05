@@ -239,6 +239,12 @@ curl -fsSL https://raw.githubusercontent.com/praveenchandrahas/Movie-as-Code/mai
 
 Destroy the instance afterwards: a stopped one still bills for its disk.
 
+**Known optimization opportunity (GPU utilization on fast scenes):** On lean procedural scenes (`films/horizon`'s `finale`
+used `2.7 / 24 GB` VRAM at `4.3–4.5 s/frame` across 64–256 samples on OptiX), ~3.5 s/frame was CPU scene/BVH teardown
+and EXR ZIP compression rather than GPU ray-tracing. Enabling `sc.render.use_persistent_data = True` in
+`movie_as_code/blender/common.py` and adding multi-worker frame sharding (`--workers N`) in `cloud/gpu.py` will allow
+parallel Blender workers to saturate 24 GB GPUs on future low-VRAM scenes.
+
 **Proven on film II, not yet with this copy.** This is the method that rendered film II on one RTX 4090 (about 7.5
 hours, about US$2.94); this general copy has only been run on a CPU with a tiny test film (render, resume after a
 deleted frame, checksums, the cost test), not on a GPU yet.

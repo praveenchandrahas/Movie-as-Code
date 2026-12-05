@@ -63,6 +63,10 @@ Approval is the director's words ("approved", "go ahead", "looks good"). Silence
 - **No Ambient Occlusion or Bevel nodes** in Cycles materials unless they are essential: on NVIDIA (OptiX) they switch
   every shader to a slower kernel. Film II's gorge rendered 8x slower than its other scenes until its AO node went;
   the path tracer already shades the hollows. The cost test flags a scene that is far slower than the rest.
+- **GPU utilization on fast scenes (TODO for v0.2):** On lean procedural scenes (`finale` used `2.7 / 24 GB` VRAM at
+  `4.3–4.5 s/frame` across 64–256 samples on OptiX), ~3.5 s/frame is CPU scene/BVH teardown + EXR ZIP compression
+  rather than GPU ray-tracing. Enable `sc.render.use_persistent_data = True` in `movie_as_code/blender/common.py` and
+  add multi-worker frame sharding (`--workers N`) in `cloud/gpu.py` so low-VRAM scenes keep a 24 GB GPU saturated.
 - Keep the EXR frames of a final render (outside git): re-grading, re-encoding and remixing then cost nothing.
 
 ## Generated shots (hybrid films)
