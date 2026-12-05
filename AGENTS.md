@@ -67,6 +67,7 @@ Approval is the director's words ("approved", "go ahead", "looks good"). Silence
   `4.3–4.5 s/frame` across 64–256 samples on OptiX), ~3.5 s/frame is CPU scene/BVH teardown + EXR ZIP compression
   rather than GPU ray-tracing. Enable `sc.render.use_persistent_data = True` in `movie_as_code/blender/common.py` and
   add multi-worker frame sharding (`--workers N`) in `cloud/gpu.py` so low-VRAM scenes keep a 24 GB GPU saturated.
+  See `docs/gpu-utilization-note.md` for the observed log and analysis.
 - Keep the EXR frames of a final render (outside git): re-grading, re-encoding and remixing then cost nothing.
 
 ## Generated shots (hybrid films)
