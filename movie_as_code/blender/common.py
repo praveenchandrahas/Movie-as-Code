@@ -52,6 +52,7 @@ def cycles(sc, res=(1920, 1080), samples=128, motion_blur=True, volume_bounces=1
     c.caustics_refractive = False
     c.blur_glossy = 1.0
     c.volume_step_rate = volume_step
+    sc.render.use_persistent_data = True          # keep the scene and BVH between frames (docs/gpu-utilization-note.md)
     _exr(sc, res, motion_blur)
 
 
