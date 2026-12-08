@@ -30,7 +30,7 @@ base over the sea, and the title. Two rendered scenes, joined inside the cloud, 
 
 *Single frames rendered at 640 x 360 with 24 samples on a laptop CPU, shown in SDR. The final film is HDR10.*
 
-### *Wavefront: Horizon Rush*: generated shots and a rendered finale (in progress)
+### *Wavefront: Horizon Rush*: generated shots and a rendered finale
 
 *Horizon Rush* (60 s, [`films/horizon`](films/horizon)) is a showreel for the author's home theatre. Six landscapes
 (surf, a waterfall canyon, a sandstone mesa, desert dunes, a glacier, a sea of cloud) are generated video shots, about
@@ -38,10 +38,11 @@ base over the sea, and the title. Two rendered scenes, joined inside the cloud, 
 16.5 s finale rendered in Blender, with the WAVEFRONT title. The sound is a 5.1.2 mix built from the same timeline.
 Its [brief](films/horizon/BRIEF.md) has the details.
 
-![Horizon Rush: contact sheet of the 960 x 540 preview, one frame every 1.5 s](docs/img/horizon-gate5-sheet.jpg)
+![Horizon Rush: contact sheet of the final 1920 x 1080 render, one frame every 1.5 s](docs/img/horizon-final-sheet.jpg)
 
-*The preview at 960 x 540, one frame every 1.5 s. Up to 43.5 s: the six generated shots. From 43.5 s: the finale, still
-a low-resolution placeholder; its final render on a GPU has not been run.*
+*The final 1920 x 1080 master, one frame every 1.5 s (shown in SDR). Up to 43.5 s: the six generated 1080p shots. From
+43.5 s: the 396-frame Cycles `finale` rendered at 256 samples on a rented 24 GB OptiX GPU in about 30 minutes for about
+US$0.16 (US$0.18 total with the cost test).*
 
 ### Showreel
 
@@ -246,9 +247,10 @@ and EXR ZIP compression rather than GPU ray-tracing. Enabling `sc.render.use_per
 parallel Blender workers to saturate 24 GB GPUs on future low-VRAM scenes. See
 [docs/gpu-utilization-note.md](docs/gpu-utilization-note.md) for the observed log and root-cause analysis.
 
-**Proven on film II, not yet with this copy.** This is the method that rendered film II on one RTX 4090 (about 7.5
-hours, about US$2.94); this general copy has only been run on a CPU with a tiny test film (render, resume after a
-deleted frame, checksums, the cost test), not on a GPU yet.
+**Proven on film II and *Horizon Rush*'s finale.** Film II rendered end to end on one RTX 4090 (about 7.5 hours, about
+US$2.94), and this copy ran end to end on a rented 24 GB NVIDIA GPU (OptiX, US$0.269/h) for *Horizon Rush*'s `finale`
+(`test` + `render`, 396 frames at 256 samples, ~30 min, US$0.16 render / US$0.18 total, `SHA256SUMS` verified, stopped
+via API).
 
 ## What the assembly checks
 
@@ -268,11 +270,10 @@ deleted frame, checksums, the cost test), not on a GPU yet.
 | Assembly end to end | A synthetic two-scene film assembled to HDR10 and SDR in the tests; HDR10 flags read back with ffprobe | Pass |
 | *Through*'s scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
 | *Through* as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
-| *Horizon Rush* preview | Six chosen 1080p takes converted to 1,116 EXR frames, with the finale as a low-resolution placeholder; assembled at 960 x 540 to HDR10 and SDR with the 8-channel mix; contact sheet looked at | 0 missing frames; joins 0.000 to 0.101 stops apart (measured on the veils); flash check pass (at most 1.5 a second over the frame, 2.0 in one quarter) |
-| *Horizon Rush* finale | Test stills only | Final render not yet run |
+| *Horizon Rush* final | Six chosen 1080p takes (1,116 EXRs) + 396 Cycles `finale` EXRs rendered at 256 samples on a rented 24 GB OptiX GPU (~30 min, US$0.16 / US$0.18 total); assembled (`--final`) at 1920 x 1080 to HDR10 and SDR with the 8-channel 5.1.2 FLAC mix; final contact sheet and title still looked at | 0 missing frames; joins 0.000 to 0.101 stops apart (measured on the veils for generated joins); `flash_check: pass` (`1.5/s` full, `2.0/s` quarter) |
 | *Horizon Rush*'s 5.1.2 cues heard in the room | Not yet | Not checked |
 | HDR10 output on a real HDR screen | Not yet | Not checked |
-| The rented-GPU scripts | Film II's originals rendered film II on an RTX 4090; this copy run on a CPU with a tiny two-scene film (render, resume, checksums, cost test) | Not yet run on a GPU |
+| The rented-GPU scripts | Run on a rented 24 GB NVIDIA GPU (OptiX) for *Horizon Rush*'s `finale`: cost `test`, 396-frame `render`, `SHA256SUMS` verification, and API stop | Pass (US$0.18 total) |
 
 ## Related work
 
