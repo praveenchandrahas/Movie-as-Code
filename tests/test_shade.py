@@ -83,3 +83,23 @@ def test_first_light_timeline_is_whole():
     az1, h1, r1 = film.swarm_head(tl.events["ascend"][1])
     assert az0 == 0.0 and h1 > 2.0 and r1 < 1.5                              # ahead at the start; overhead at the end
     assert len(film.GATE_SIDE) == len(tl.events["gates"]) and len(film.STAR_BIRTHS) == len(tl.events["star_births"])
+
+
+def test_overdrive_grid_is_whole():
+    """Overdrive's picture and sound share one grid: bars on frames, scenes on bars, the silence before drop 2."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "films", "overdrive")
+    film = filmlib.load(here)
+    tl = film.TL
+    assert film.BAR * tl.fps == pytest.approx(45.0) and tl.frames == 2160
+    assert tl.joins() == []                                               # hard cuts only
+    for s in tl.scenes:
+        assert (s.start / film.BAR) == pytest.approx(round(s.start / film.BAR))
+        assert "def frame(ctx, f, W, H)" in open(os.path.join(here, "scenes", s.name + ".py")).read()
+    s0, s1 = tl.events["silence"]
+    assert s1 == tl.events["drop2"] and s1 - s0 == pytest.approx(1.2)
+    assert not [t for t in film.KICKS + film.CLAPS + film.HATS if s0 - 1e-6 <= t < s1 - 1e-6]
+    assert film.KICKS == sorted(film.KICKS) and film.kick(film.KICKS[0]) == pytest.approx(1.0)
+    assert film.frozen(s0 + 0.5) == s0 and film.frozen(s1 + 0.5) == s1 + 0.5
+    assert all(38.0 <= f <= 55.0 for f in film.ROOTS.values())           # the room's subwoofer rules
+    levels = [film.level(t) for t in np.arange(0.0, tl.duration, 0.05)]
+    assert 0.2 < min(levels) and max(levels) < 0.5                        # never dark, never so bright it goes pale

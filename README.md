@@ -9,11 +9,11 @@ its frames itself with no Blender and no GPU at all, and they then answer to the
 You are the director. You say what the film is, look at stills and drafts, and approve each step. An AI coding
 assistant (Claude Code, or any agent that can run Python) writes the scenes as Python for Blender, renders them,
 assembles the film and runs the checks. This repository holds what every such film needs, a playbook for working
-that way, and three films.
+that way, and four films.
 
 **Status: v0.1, new (December 2026).** The core was taken out of two films made this way for a home theatre
 ([Wavefront film I and film II, "One Drop"](#showreel)). In this repository it has made one finished draft,
-*Through*, and two finished 1080p films, *Horizon Rush* and *First Light*. See [What has been checked](#what-has-been-checked).
+*Through*, and three finished 1080p films, *Horizon Rush*, *First Light* and *Overdrive*. See [What has been checked](#what-has-been-checked).
 
 ## What it makes
 
@@ -55,6 +55,23 @@ the room, tones beating between speaker pairs, one sound circling the seat and c
 1.2 s of digital zero before the detonation. Its [brief](films/firstlight/BRIEF.md) has the details.
 
 ![First Light: contact sheet of the final 1920 x 1080 render, one frame every 1.5 s](docs/img/firstlight-final-sheet.jpg)
+
+*The final 1920 x 1080 master, one frame every 1.5 s (shown in SDR).*
+
+### *Wavefront: Overdrive*: a music video, every frame and every sound computed
+
+*Overdrive* (90 s, [`films/overdrive`](films/overdrive)) starts from a track instead of a story: 128 beats a
+minute, 48 bars, synthesised from nothing in [`sound.py`](films/overdrive/sound.py) (kick, sub, bass, supersaw
+chords, an arp, a lead, drums, risers) and placed in 5.1.2. One bar is 1.875 s, exactly 45 frames, and picture and
+sound read the same grid from `film.py`: scenes cut on bar lines, the camera lurches on the kick, colour follows the
+chord. Six small renderers make the picture: a strange attractor drawn with 35 million points a frame, a dive into
+the Mandelbrot set, a flight through Schwarz's P surface, ink in water, a flight down a Menger-sponge corridor
+with shadows, and two attractors at once under the title. It was made for a projector that is
+weak in dark scenes and strong in bright saturated ones, so every frame's mean light is held between 24 and 42
+nits (`film.level`): about as bright as saturated colour can go before it turns pale. Its
+[brief](films/overdrive/BRIEF.md) has the details.
+
+![Overdrive: contact sheet of the final 1920 x 1080 render, one frame every 1.5 s](docs/img/overdrive-final-sheet.jpg)
 
 *The final 1920 x 1080 master, one frame every 1.5 s (shown in SDR).*
 
@@ -235,7 +252,9 @@ Frames are named `SCENE_code_NNNN.exr`, so the assembly's engine check tells the
 of the whole film first (`--res 384x216` takes about a minute for *First Light*) and assemble it: the flash check and
 the joins are measured on the draft before the full render is spent. [`films/firstlight/world.py`](films/firstlight/world.py)
 holds what its scenes share (noise, interfering waves, points of light, glow, stars, lettering, and the veils of the
-joins); it belongs to that film and is not yet part of the general kit.
+joins); it belongs to that film and is not yet part of the general kit. [`films/overdrive`](films/overdrive) is the
+model for a film cut to music: its `film.py` holds the beat grid, and its `world.finish` holds every frame to a level
+of light so that hard cuts and beat-driven pictures stay inside the flash check.
 
 ### Hybrid films
 
@@ -308,7 +327,7 @@ via API).
 
 | What | How | Result |
 |---|---|---|
-| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools, the pure-code engine | 36 automated tests (`python -m pytest`) | Pass, locally and on CI |
+| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools, the pure-code engine | 37 automated tests (`python -m pytest`) | Pass, locally and on CI |
 | Assembly end to end | A synthetic two-scene film assembled to HDR10 and SDR in the tests; HDR10 flags read back with ffprobe | Pass |
 | *Through*'s scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
 | *Through* as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
@@ -316,6 +335,9 @@ via API).
 | *First Light* final | All 2,232 scene frames (2,160 film frames) computed at 1920 x 1080 on two CPU cores in about half an hour (2026-12-28), after a 384 x 216 draft of the whole film was assembled and checked; assembled (`--final`) to HDR10 and SDR with the 8-channel 5.1.2 FLAC mix; HDR10 flags, chapters and the 7.1 layout read back with ffprobe; contact sheet and stills of every scene looked at | 0 missing frames; all six joins 0.000 stops apart (both scenes compute the same veil); `flash_check: pass` (`2.0/s` full, `3.0/s` in the top-left quarter at about 35 s, which is the limit, not under it); peak 952 nits |
 | *First Light*'s mix | Measured, not heard: each roll-call bell is at least 7 dB above every other channel in its own speaker; the swarm's loudest speaker goes FR, SR, SL, FL twice, then the ceiling pair; the silence is exact zero; 96 % of the LFE's energy is in 30-60 Hz and 2 % in 63-92 Hz | -1.5 dBTP, -20.7 LUFS integrated |
 | *First Light* watched in motion, and its 5.1.2 cues heard in the room | Not yet: it was made in a session that could look at stills and contact sheets but could not play video or sound | Not checked |
+| *Overdrive* final | A 384 x 216 draft of the whole film assembled and checked first; then all 2,160 frames computed at 1920 x 1080 on two CPU cores in about 50 minutes (2026-12-28; the cathedral at 2400 x 1350 and reduced); assembled (`--final`) to HDR10 and SDR with the 8-channel mix; contact sheet and stills of every scene looked at | 0 missing frames; hard cuts only, so no joins to measure; `flash_check: pass` (`1.0/s` full, `2.0/s` quarter); peak 959 nits; every frame's mean light between 23 and 65 nits |
+| *Overdrive*'s track | Measured, not heard: 86 % of the hats' energy above 8 kHz is in the two ceiling speakers; the intro arp's loudest speaker goes C, FR, SR, SL, FL, TFL, TFR; the gap before drop 1 is 19 dB below the drop; the silence is exact zero; 90 % of the LFE's energy is in 30-60 Hz and 4 % in 63-92 Hz | -1.5 dBTP, -14.3 LUFS integrated |
+| *Overdrive* watched in motion at full size, and its track heard in the room | Not yet: composed and mixed by a crew that cannot hear, in a session that cannot play video | Not checked |
 | *Horizon Rush*'s 5.1.2 cues heard in the room | Not yet | Not checked |
 | HDR10 output on a real HDR screen | Not yet | Not checked |
 | The rented-GPU scripts | Run on a rented 24 GB NVIDIA GPU (OptiX) for *Horizon Rush*'s `finale`: cost `test`, 396-frame `render`, `SHA256SUMS` verification, and API stop | Pass (US$0.18 total) |
