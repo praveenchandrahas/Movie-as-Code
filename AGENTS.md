@@ -85,6 +85,16 @@ light, and `python -m movie_as_code.shade` writes it as `SCENE_code_NNNN.exr`. `
   scene and `sound.py` call the same function.
 - **Say what kind of picture this is.** Pure code draws waves, particles, noise and light well, and photoreal things
   badly. If the director wants the second kind, say so at the brief, not after the render.
+- **Ask what the screen is good at before choosing a look.** A projector that is weak in dark scenes wants no black
+  frames at all; *First Light* was made dark for such a projector and had to be made again as *Overdrive*.
+- **Bright and saturated pull against each other.** In BT.709 a saturated frame cannot average much above a third
+  of white (pure blue is 7 nits when white is 100): push the mean higher and every colour turns pale. Hold the
+  frame's mean near 25 to 45 nits and let small highlights go bright.
+- **For a film cut to music, the grid is the timeline.** Put the tempo, the bars and each drum's hits in `film.py`
+  (`films/overdrive`), cut scenes on bar lines, and let the beat move the picture (a lurch, a ring, a zoom) more
+  than it changes its brightness, or the flash check will fail.
+- **You cannot hear.** Measure the mix (levels by section, which speaker leads, the spectrum, the silence) and say
+  that the director is its first listener. Send a short audio teaser before the render, not after.
 
 ## Generated shots (hybrid films)
 A generated shot gives up what rendering guarantees: exact values, a shared camera, and a film anyone can rebuild
