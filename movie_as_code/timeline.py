@@ -7,7 +7,7 @@ be seen and the film reads as one continuous shot. Scenes that do not overlap ar
 Nothing else in a film should hard-code a time: scenes, sound and assembly all read it from here."""
 from dataclasses import dataclass, field
 
-ENGINES = ("cycles", "eevee")
+ENGINES = ("cycles", "eevee", "code")     # "code": frames computed by the scene itself (movie_as_code.shade), no Blender
 
 
 @dataclass(frozen=True)
