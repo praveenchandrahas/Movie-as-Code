@@ -308,7 +308,7 @@ via API).
 
 | What | How | Result |
 |---|---|---|
-| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools, the pure-code engine | 36 automated tests (`python -m pytest`) | Pass locally (the five new ones for the pure-code engine have not run on CI yet) |
+| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools, the pure-code engine | 36 automated tests (`python -m pytest`) | Pass, locally and on CI |
 | Assembly end to end | A synthetic two-scene film assembled to HDR10 and SDR in the tests; HDR10 flags read back with ffprobe | Pass |
 | *Through*'s scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
 | *Through* as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
