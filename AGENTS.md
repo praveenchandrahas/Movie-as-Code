@@ -70,6 +70,22 @@ Approval is the director's words ("approved", "go ahead", "looks good"). Silence
   See `docs/gpu-utilization-note.md` for the observed log and analysis.
 - Keep the EXR frames of a final render (outside git): re-grading, re-encoding and remixing then cost nothing.
 
+## Pure-code scenes (no Blender, no GPU)
+A scene with the engine `"code"` computes its own frames: `frame(ctx, f, W, H)` returns the picture in scene-linear
+light, and `python -m movie_as_code.shade` writes it as `SCENE_code_NNNN.exr`. `films/firstlight` is the model.
+- **A frame depends only on its number.** No state carried from the frame before: trails and blur are drawn from
+  where things were, computed again. Then frames resume, shard over cores and re-render one at a time.
+- **Give sizes in frame heights,** so a 384 x 216 draft shows the same picture as the 1080p frame.
+- **Draft the whole film first.** A small draft of every scene takes about a minute; assemble it and read the flash
+  check and the joins before the full render. The flash check counts every 20-nit step below 160 nits, so a fade into
+  a bright full frame in under about two seconds fails it: keep the veils of the joins near 70 nits.
+- **Make a join one picture.** Both scenes of a join call the same function for the full-frame veil
+  (`world.through_veil`), so the join measures 0 stops apart by construction; still look at it in motion.
+- **Picture and sound share paths, not only times.** Where something moves round the room (`film.swarm_head`), the
+  scene and `sound.py` call the same function.
+- **Say what kind of picture this is.** Pure code draws waves, particles, noise and light well, and photoreal things
+  badly. If the director wants the second kind, say so at the brief, not after the render.
+
 ## Generated shots (hybrid films)
 A generated shot gives up what rendering guarantees: exact values, a shared camera, and a film anyone can rebuild
 from the repository. Keep everything else, and say which is which.

@@ -3,17 +3,17 @@
 ![Movie as Code: you direct, an AI writes the Blender code, one timeline makes one continuous shot, and the film comes out in HDR10](docs/img/header.png)
 
 Make short cinematic films by directing an AI that writes Blender code: one timeline, hidden-join long takes, HDR10,
-and a cost-capped GPU render. Frames are rendered from code; a film can also bring in generated video shots, and they
-then answer to the same timeline and the same checks.
+and a cost-capped GPU render. Frames are rendered from code; a film can also bring in generated video shots, or compute
+its frames itself with no Blender and no GPU at all, and they then answer to the same timeline and the same checks.
 
 You are the director. You say what the film is, look at stills and drafts, and approve each step. An AI coding
 assistant (Claude Code, or any agent that can run Python) writes the scenes as Python for Blender, renders them,
 assembles the film and runs the checks. This repository holds what every such film needs, a playbook for working
-that way, and two example films.
+that way, and three films.
 
 **Status: v0.1, new (December 2026).** The core was taken out of two films made this way for a home theatre
 ([Wavefront film I and film II, "One Drop"](#showreel)). In this repository it has made one finished draft,
-*Through*, and one film in progress, *Horizon Rush*. See [What has been checked](#what-has-been-checked).
+*Through*, and two finished 1080p films, *Horizon Rush* and *First Light*. See [What has been checked](#what-has-been-checked).
 
 ## What it makes
 
@@ -43,6 +43,20 @@ Its [brief](films/horizon/BRIEF.md) has the details.
 *The final 1920 x 1080 master, one frame every 1.5 s (shown in SDR). Up to 43.5 s: the six generated 1080p shots. From
 43.5 s: the 396-frame Cycles `finale` rendered at 256 samples on a rented 24 GB OptiX GPU in about 30 minutes for about
 US$0.16 (US$0.18 total with the cost test).*
+
+### *Wavefront: First Light*: every frame computed, no Blender, no GPU
+
+*First Light* (90 s, [`films/firstlight`](films/firstlight)) is a showcase reel for the author's home theatre made of
+pure code. Each scene's module computes its own frames with NumPy and Numba (engine `code`, rendered by
+`python -m movie_as_code.shade`): interfering waves, a swarm of 140,000 points of light, gas marched ray by ray, a
+planet and its air, a tunnel of light, and the title over a moving sea. All 2,160 frames at 1920 x 1080 render on two
+CPU cores in about half an hour, for nothing. It is also a tour of the rig: a speaker roll call seen on a map of
+the room, tones beating between speaker pairs, one sound circling the seat and climbing into the ceiling pair, and
+1.2 s of digital zero before the detonation. Its [brief](films/firstlight/BRIEF.md) has the details.
+
+![First Light: contact sheet of the final 1920 x 1080 render, one frame every 1.5 s](docs/img/firstlight-final-sheet.jpg)
+
+*The final 1920 x 1080 master, one frame every 1.5 s (shown in SDR).*
 
 ### Showreel
 
@@ -85,6 +99,11 @@ Building a film from code gives you:
 Where building loses is **photoreal landscapes**. Procedural Earth, farmland and clouds took many rounds in film II and
 still read as CG in places. A generative model gets photoreal seconds with far less effort.
 
+**The pure-code route**, which *First Light* takes, drops Blender as well: a scene is a function from a frame number
+to a picture. It keeps everything in the first list above and costs nothing to render, and it suits what mathematics
+draws well: waves, particles, fields of noise, simple solids, light. It does not suit characters, complex shapes or
+anything photoreal, and each look is a small renderer you write yourself.
+
 **The hybrid route**, which *Horizon Rush* takes, uses generated shots for the landscapes and keeps the rest:
 
 | Kept | Given up |
@@ -100,10 +119,12 @@ still read as CG in places. A generative model gets photoreal seconds with far l
 ```
 films/NAME/film.py      TL = Timeline(...)     every scene, event, chapter and fade: the one clock
 films/NAME/scenes/*.py  build(sc, ctx)         each scene in Blender Python, reading its times from TL
+                        frame(ctx, f, W, H)    or, for a scene with engine "code", the picture itself as numbers
 films/NAME/sound.py     mix(tl, layout)        the soundtrack from the same events (or bring a music file)
         |
         v
 python -m movie_as_code.render   ->  EXR frames, scene-linear light (1.0 = 100 nits)
+python -m movie_as_code.shade    ->  the same, for pure-code scenes (no Blender, no GPU)
    (hybrid films: generated shots are converted to EXR frames under the same scene names)
 python -m movie_as_code.sound    ->  24-bit WAV: stereo, 5.1 or 5.1.2
 python -m movie_as_code.assemble ->  HDR10 MKV (SDR with --sdr), chapters, and a report:
@@ -195,6 +216,27 @@ energy away from bands that make the author's room rattle. Sources can follow mo
 The speaker directions in `SPEAKERS_512` are measured from the author's seat. For another room, pass your own to
 `Bus(tl, "5.1.2", speakers={...})`: unit vectors from the seat, x to the right, y ahead, z up.
 
+### Pure-code films
+
+Give a scene the engine `"code"` in the timeline and write `frame(ctx, f, W, H)` in its module, returning an
+H x W x 3 float32 picture in scene-linear BT.709 light (1.0 = 100 nits). A frame must depend only on its own number,
+so any frame can be rendered alone, resumed, or split over processes:
+
+```bash
+pip install -r requirements-code.txt                                    # numba, for First Light's scenes
+python -m movie_as_code.shade films/firstlight swarm --frames 135 --res 1920x1080 --out frames
+python -m movie_as_code.shade films/firstlight nebula --frames all --out frames --resume --shard 0/2 &   # one process
+python -m movie_as_code.shade films/firstlight nebula --frames all --out frames --resume --shard 1/2     # per core
+python -m movie_as_code.sound films/firstlight --layout 5.1.2 --peak -1.5 --out mix-512.wav
+python -m movie_as_code.assemble films/firstlight --frames frames --audio mix-512.wav --out cut/firstlight --sdr --final
+```
+
+Frames are named `SCENE_code_NNNN.exr`, so the assembly's engine check tells them from Blender's. Render a small draft
+of the whole film first (`--res 384x216` takes about a minute for *First Light*) and assemble it: the flash check and
+the joins are measured on the draft before the full render is spent. [`films/firstlight/world.py`](films/firstlight/world.py)
+holds what its scenes share (noise, interfering waves, points of light, glow, stars, lettering, and the veils of the
+joins); it belongs to that film and is not yet part of the general kit.
+
 ### Hybrid films
 
 The tools for generated shots are in [`films/horizon/tools/flow_kit.py`](films/horizon/tools/flow_kit.py). They were
@@ -266,11 +308,14 @@ via API).
 
 | What | How | Result |
 |---|---|---|
-| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools | 31 automated tests (`python -m pytest`) | Pass, locally and on CI |
+| Timeline maths, PQ curve, flash and join checks, panning (including 5.1.2), loudness, WAV round trip, the take-review tools, the pure-code engine | 36 automated tests (`python -m pytest`) | Pass, locally and on CI |
 | Assembly end to end | A synthetic two-scene film assembled to HDR10 and SDR in the tests; HDR10 flags read back with ffprobe | Pass |
 | *Through*'s scenes render | Single frames at 480 x 270 and 640 x 360 on a laptop CPU, looked at | Rendered |
 | *Through* as a whole | The CI **film** workflow, 2026-12-03: all 576 frames at 384 x 216, 8 samples, 25 parallel jobs (median 12 s a frame), the stereo mix, HDR10 and SDR files; contact sheet looked at | 0 missing frames; join 0.001 stops apart (filled frames, 0.01 stops of spread); flash check pass (at most 2.5 a second in one quarter of the frame, under the limit of 3) |
 | *Horizon Rush* final | Six chosen 1080p takes (1,116 EXRs) + 396 Cycles `finale` EXRs rendered at 256 samples on a rented 24 GB OptiX GPU (~30 min, US$0.16 / US$0.18 total); assembled (`--final`) at 1920 x 1080 to HDR10 and SDR with the 8-channel 5.1.2 FLAC mix; final contact sheet and title still looked at | 0 missing frames; joins 0.000 to 0.101 stops apart (measured on the veils for generated joins); `flash_check: pass` (`1.5/s` full, `2.0/s` quarter) |
+| *First Light* final | All 2,232 scene frames (2,160 film frames) computed at 1920 x 1080 on two CPU cores in about half an hour (2026-12-28), after a 384 x 216 draft of the whole film was assembled and checked; assembled (`--final`) to HDR10 and SDR with the 8-channel 5.1.2 FLAC mix; HDR10 flags, chapters and the 7.1 layout read back with ffprobe; contact sheet and stills of every scene looked at | 0 missing frames; all six joins 0.000 stops apart (both scenes compute the same veil); `flash_check: pass` (`2.0/s` full, `3.0/s` in the top-left quarter at about 35 s, which is the limit, not under it); peak 952 nits |
+| *First Light*'s mix | Measured, not heard: each roll-call bell is at least 7 dB above every other channel in its own speaker; the swarm's loudest speaker goes FR, SR, SL, FL twice, then the ceiling pair; the silence is exact zero; 96 % of the LFE's energy is in 30-60 Hz and 2 % in 63-92 Hz | -1.5 dBTP, -20.7 LUFS integrated |
+| *First Light* watched in motion, and its 5.1.2 cues heard in the room | Not yet: it was made in a session that could look at stills and contact sheets but could not play video or sound | Not checked |
 | *Horizon Rush*'s 5.1.2 cues heard in the room | Not yet | Not checked |
 | HDR10 output on a real HDR screen | Not yet | Not checked |
 | The rented-GPU scripts | Run on a rented 24 GB NVIDIA GPU (OptiX) for *Horizon Rush*'s `finale`: cost `test`, 396-frame `render`, `SHA256SUMS` verification, and API stop | Pass (US$0.18 total) |
@@ -300,7 +345,8 @@ render as a cost-capped GPU rental. It is smaller and newer than all of them.
 Apache-2.0 (see [LICENSE](LICENSE)). Built on [Blender](https://www.blender.org) (GPL; installed separately as `bpy`),
 [ffmpeg](https://ffmpeg.org), x265 and x264, NumPy, SciPy, OpenCV and OpenEXR. The optional voice uses
 [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx)
-(Apache-2.0). The header drawing was made with [Rough.js](https://roughjs.com) and the Caveat font (SIL OFL).
+(Apache-2.0). *First Light*'s scenes use [Numba](https://numba.pydata.org) (BSD) and its title is set in DejaVu Sans.
+The header drawing was made with [Rough.js](https://roughjs.com) and the Caveat font (SIL OFL).
 
 The generated landscapes in *Horizon Rush* were made with Google Flow (Veo 3.1). The licence above covers this
 repository's code and docs, not that footage: it comes under Google's terms for Flow, and its video files are not in

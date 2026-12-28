@@ -2,7 +2,8 @@
 
 A film is a folder:
     film.py          defines TL = Timeline(...) and anything else the film's scenes and sound share
-    scenes/NAME.py   one module per scene in the timeline, with build(sc, ctx) (runs inside Blender)
+    scenes/NAME.py   one module per scene in the timeline, with build(sc, ctx) (runs inside Blender), or, for a
+                     scene whose engine is "code", frame(ctx, f, W, H) -> the picture as numbers (movie_as_code.shade)
     sound.py         optional: mix(tl, layout) -> numpy array (samples, channels) of the soundtrack
 """
 import importlib.util
@@ -37,8 +38,8 @@ def scene_module(film, name):
     spec = importlib.util.spec_from_file_location("scene_" + name, f)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    if not hasattr(mod, "build"):
-        sys.exit("%s has no build(sc, ctx)" % f)
+    if not (hasattr(mod, "build") or hasattr(mod, "frame")):
+        sys.exit("%s has no build(sc, ctx) (Blender) or frame(ctx, f, W, H) (pure code)" % f)
     return mod
 
 

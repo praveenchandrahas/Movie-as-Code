@@ -1,0 +1,2 @@
+# pure-code scenes (engine "code": python -m movie_as_code.shade); a film may bring its own, as films/firstlight does
+numba
